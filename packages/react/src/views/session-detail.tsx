@@ -1,18 +1,18 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { LevelBadge, Tags } from "../components/badges";
-import { Stat } from "../components/controls";
-import { IoView } from "../components/io-view";
-import { errorMessage, useAsync, useClient } from "../lib/api";
+import { LevelBadge, Tags } from "../components/badges.js";
+import { Stat } from "../components/controls.js";
+import { IoView } from "../components/io-view.js";
+import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
 	formatDateTime,
 	formatDuration,
 	formatNumber,
-} from "../lib/format";
-import { fieldQuery, useNav } from "../portal";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
-import { ErrorState, Skeleton } from "../ui/feedback";
+} from "../lib/format.js";
+import { fieldQuery, useNav } from "../portal.js";
+import { Button } from "../ui/button.js";
+import { Card } from "../ui/card.js";
+import { ErrorState, Skeleton } from "../ui/feedback.js";
 
 export function SessionDetailView({ id }: { id: string }) {
 	const client = useClient();

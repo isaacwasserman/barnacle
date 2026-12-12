@@ -14,10 +14,11 @@
 	"scripts": {
 		"build": "bun run scripts/build.ts",
 		"prepack": "cp ../../README.md README.md",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"check:exports": "attw --pack . --profile esm-only"
 	},
 	"dependencies": {
-		"@barnacle/core": "workspace:*",
+		"@barnacle/core": "^0.1.0",
 		"futonic": "0.2.1-canary.3f0be12"
 	},
 	"devDependencies": {

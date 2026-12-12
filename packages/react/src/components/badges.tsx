@@ -15,8 +15,8 @@ import {
 	Wrench,
 	Zap,
 } from "lucide-react";
-import { cn } from "../lib/utils";
-import { Badge } from "../ui/badge";
+import { cn } from "../lib/utils.js";
+import { Badge } from "../ui/badge.js";
 
 const TYPE_STYLE: Record<
 	ObservationType,

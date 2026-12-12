@@ -7,7 +7,7 @@ import {
 	Users,
 } from "lucide-react";
 import { createContext, useContext, useMemo } from "react";
-import { ScopeControls, rangeStart } from "./components/controls";
+import { ScopeControls, rangeStart } from "./components/controls.js";
 import {
 	ClientContext,
 	createPortalClient,
@@ -15,16 +15,16 @@ import {
 	queryMetrics,
 	statusOf,
 	useAsync,
-} from "./lib/api";
-import { type Route, useHashRoute } from "./lib/router";
-import { cn } from "./lib/utils";
-import { ErrorState } from "./ui/feedback";
-import { OverviewView } from "./views/overview";
-import { SessionDetailView } from "./views/session-detail";
-import { SessionsView } from "./views/sessions";
-import { TraceDetailView } from "./views/trace-detail";
-import { TracesView } from "./views/traces";
-import { UsersView } from "./views/users";
+} from "./lib/api.js";
+import { type Route, useHashRoute } from "./lib/router.js";
+import { cn } from "./lib/utils.js";
+import { ErrorState } from "./ui/feedback.js";
+import { OverviewView } from "./views/overview.js";
+import { SessionDetailView } from "./views/session-detail.js";
+import { SessionsView } from "./views/sessions.js";
+import { TraceDetailView } from "./views/trace-detail.js";
+import { TracesView } from "./views/traces.js";
+import { UsersView } from "./views/users.js";
 
 export type ObservabilityPortalProps = {
 	/** Where the host mounts the Barnacle handler, e.g. `/api/observability`. */

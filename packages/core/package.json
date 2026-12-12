@@ -20,7 +20,8 @@
 		"build": "bun run scripts/build.ts",
 		"prepack": "cp ../../README.md README.md",
 		"test": "bun test",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"check:exports": "attw --pack . --profile esm-only"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/server": "2.5.0",

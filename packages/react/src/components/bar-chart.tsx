@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { cn } from "../lib/utils";
-import { SegmentedTabs } from "../ui/tabs";
+import { cn } from "../lib/utils.js";
+import { SegmentedTabs } from "../ui/tabs.js";
 
 export type BarDatum = { label: string; value: number };
 

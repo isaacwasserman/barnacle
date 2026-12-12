@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatCost, formatDuration } from "./format";
+import { formatCost, formatDuration } from "./format.js";
 
 test("formatCost uses plain decimals", () => {
 	expect(formatCost(0.000051)).toBe("$0.000051");

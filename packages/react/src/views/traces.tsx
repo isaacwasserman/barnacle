@@ -1,8 +1,8 @@
 import { TRACE_SEARCH_FIELDS } from "@barnacle/core/client";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { LevelBadge, Tags } from "../components/badges";
-import { Pagination, SearchBar } from "../components/controls";
-import { errorMessage, useAsync, useClient } from "../lib/api";
+import { LevelBadge, Tags } from "../components/badges.js";
+import { Pagination, SearchBar } from "../components/controls.js";
+import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
 	formatDateTime,
@@ -10,11 +10,11 @@ import {
 	formatNumber,
 	formatRelative,
 	shortId,
-} from "../lib/format";
-import { cn } from "../lib/utils";
-import { fieldQuery, useNav } from "../portal";
-import { Card } from "../ui/card";
-import { EmptyState, ErrorState, Spinner } from "../ui/feedback";
+} from "../lib/format.js";
+import { cn } from "../lib/utils.js";
+import { fieldQuery, useNav } from "../portal.js";
+import { Card } from "../ui/card.js";
+import { EmptyState, ErrorState, Spinner } from "../ui/feedback.js";
 import {
 	Table,
 	TableBody,
@@ -22,7 +22,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-} from "../ui/table";
+} from "../ui/table.js";
 
 const PAGE_SIZE = 50;
 const SEARCH_FIELDS = Object.entries(TRACE_SEARCH_FIELDS).map(

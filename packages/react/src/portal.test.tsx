@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 GlobalRegistrator.register({ url: "http://localhost/app" });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ObservabilityPortal } = await import("./portal");
+const { ObservabilityPortal } = await import("./portal.js");
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

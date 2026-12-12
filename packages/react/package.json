@@ -19,10 +19,11 @@
 		"build": "bun run scripts/build.ts",
 		"prepack": "cp ../../README.md README.md",
 		"test": "bun test",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"check:exports": "attw --pack . --profile esm-only --exclude-entrypoints styles.css theme.css theme-vars.css"
 	},
 	"dependencies": {
-		"@barnacle/core": "workspace:*",
+		"@barnacle/core": "^0.1.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"lucide-react": "^0.577.0",

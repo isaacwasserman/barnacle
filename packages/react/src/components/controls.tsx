@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, CircleHelp, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatNumber } from "../lib/format";
-import { Button } from "../ui/button";
-import { Input, Select } from "../ui/input";
+import { formatNumber } from "../lib/format.js";
+import { Button } from "../ui/button.js";
+import { Input, Select } from "../ui/input.js";
 
 export function SearchBar({
 	value,

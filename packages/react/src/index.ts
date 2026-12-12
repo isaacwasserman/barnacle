@@ -1,1 +1,4 @@
-export { ObservabilityPortal, type ObservabilityPortalProps } from "./portal";
+export {
+	ObservabilityPortal,
+	type ObservabilityPortalProps,
+} from "./portal.js";

@@ -1,10 +1,10 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
-import { cn } from "../lib/utils";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { SegmentedTabs } from "../ui/tabs";
-import { JsonView } from "./json-view";
+import { cn } from "../lib/utils.js";
+import { Badge } from "../ui/badge.js";
+import { Button } from "../ui/button.js";
+import { SegmentedTabs } from "../ui/tabs.js";
+import { JsonView } from "./json-view.js";
 
 type ChatMessage = {
 	role: string;

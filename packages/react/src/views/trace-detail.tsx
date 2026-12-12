@@ -15,22 +15,22 @@ import {
 	TypeBadge,
 	TypeIcon,
 	typeStyle,
-} from "../components/badges";
-import { IoView } from "../components/io-view";
-import { errorMessage, statusOf, useAsync, useClient } from "../lib/api";
+} from "../components/badges.js";
+import { IoView } from "../components/io-view.js";
+import { errorMessage, statusOf, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
 	formatDateTime,
 	formatDuration,
 	formatNumber,
-} from "../lib/format";
-import { buildTree, flattenTree } from "../lib/tree";
-import { cn } from "../lib/utils";
-import { fieldQuery, useNav } from "../portal";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
-import { EmptyState, ErrorState, Skeleton } from "../ui/feedback";
+} from "../lib/format.js";
+import { buildTree, flattenTree } from "../lib/tree.js";
+import { cn } from "../lib/utils.js";
+import { fieldQuery, useNav } from "../portal.js";
+import { Badge } from "../ui/badge.js";
+import { Button } from "../ui/button.js";
+import { Card } from "../ui/card.js";
+import { EmptyState, ErrorState, Skeleton } from "../ui/feedback.js";
 
 function Meta({
 	icon,

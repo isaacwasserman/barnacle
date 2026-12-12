@@ -1,15 +1,15 @@
-import { Pagination, SearchBar } from "../components/controls";
-import { errorMessage, useAsync, useClient } from "../lib/api";
+import { Pagination, SearchBar } from "../components/controls.js";
+import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
 	formatDateTime,
 	formatNumber,
 	formatRelative,
-} from "../lib/format";
-import { cn } from "../lib/utils";
-import { fieldQuery, useNav } from "../portal";
-import { Card } from "../ui/card";
-import { EmptyState, ErrorState, Spinner } from "../ui/feedback";
+} from "../lib/format.js";
+import { cn } from "../lib/utils.js";
+import { fieldQuery, useNav } from "../portal.js";
+import { Card } from "../ui/card.js";
+import { EmptyState, ErrorState, Spinner } from "../ui/feedback.js";
 import {
 	Table,
 	TableBody,
@@ -17,7 +17,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-} from "../ui/table";
+} from "../ui/table.js";
 
 const PAGE_SIZE = 50;
 

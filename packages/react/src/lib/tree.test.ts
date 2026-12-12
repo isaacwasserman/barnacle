@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "@barnacle/core/client";
-import { buildTree, flattenTree } from "./tree";
+import { buildTree, flattenTree } from "./tree.js";
 
 const obs = (id: string, parent: string | null, start: string) =>
 	({

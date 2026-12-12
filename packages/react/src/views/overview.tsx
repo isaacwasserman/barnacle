@@ -1,18 +1,18 @@
 import type { Condition } from "@barnacle/core/client";
 import type { MetricsQuery, MetricsRow } from "@barnacle/core/client";
-import { BarChart } from "../components/bar-chart";
-import { Stat } from "../components/controls";
+import { BarChart } from "../components/bar-chart.js";
+import { Stat } from "../components/controls.js";
 import {
 	type PortalClient,
 	errorMessage,
 	queryMetrics,
 	useAsync,
 	useClient,
-} from "../lib/api";
-import { formatCost, formatDuration, formatNumber } from "../lib/format";
-import { fieldQuery, useNav } from "../portal";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
-import { EmptyState, ErrorState, Skeleton } from "../ui/feedback";
+} from "../lib/api.js";
+import { formatCost, formatDuration, formatNumber } from "../lib/format.js";
+import { fieldQuery, useNav } from "../portal.js";
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card.js";
+import { EmptyState, ErrorState, Skeleton } from "../ui/feedback.js";
 import {
 	Table,
 	TableBody,
@@ -20,7 +20,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-} from "../ui/table";
+} from "../ui/table.js";
 
 const n = (value: unknown) => Number(value ?? 0) || 0;
 const nullable = (value: unknown) =>
