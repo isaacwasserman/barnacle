@@ -35,7 +35,7 @@ import * as pg from "drizzle-orm/pg-core";
 import { generateBarnacleSchema } from "@barnacle/drizzle";
 
 export const { barnacleTraces, barnacleObservations, barnacleIngestQueue } =
-	generateBarnacleSchema("pg", pg);
+  generateBarnacleSchema("pg", pg);
 ```
 
 #### Without Drizzle
@@ -55,30 +55,30 @@ import { auth } from "./auth"; // your better-auth instance
 import { pool } from "./db";
 
 export const barnacle = createBarnacle({
-	database: { connection: pool, provider: "pg" },
-	config: {
-		auth,
-		apiKey: {
-			publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
-			secretKey: process.env.LANGFUSE_SECRET_KEY!,
-		},
-		// Optional. All signed-in users can read the data when you omit it.
-		canAccess: (user) => user.email?.endsWith("@acme.com") ?? false,
-		// Optional. Used only when the SDK sends no cost for a generation.
-		modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
-		// Optional. Limits maximum size of an ingest payload after decompression.
-		maxIngestionBytes: 10 * 1024 * 1024,
-		// Optional. Sets ingest strategy. Default { mode: "inline" }
-		ingestion:
-			// Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
-			| { mode: "inline" },
-			// Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
-			| { mode: "queue" },
-			// Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
-			| { mode: "buffer", flushIntervalMs?: 1000, maxBufferedSpans?: 50_000 }
-		// Optional. Passes your own logging functions.
-		logger: { info, warn, error, debug },
-	},
+  database: { connection: pool, provider: "pg" },
+  config: {
+    auth,
+    apiKey: {
+      publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
+      secretKey: process.env.LANGFUSE_SECRET_KEY!,
+    },
+    // Optional. All signed-in users can read the data when you omit it.
+    canAccess: (user) => user.email?.endsWith("@acme.com") ?? false,
+    // Optional. Used only when the SDK sends no cost for a generation.
+    modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
+    // Optional. Limits maximum size of an ingest payload after decompression.
+    maxIngestionBytes: 10 * 1024 * 1024,
+    // Optional. Sets ingest strategy. Default { mode: "inline" }
+    ingestion:
+      // Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
+      | { mode: "inline" },
+      // Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
+      | { mode: "queue" },
+      // Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
+      | { mode: "buffer", flushIntervalMs?: 1000, maxBufferedSpans?: 50_000 }
+    // Optional. Passes your own logging functions.
+    logger: { info, warn, error, debug },
+  },
 });
 ```
 
@@ -106,8 +106,8 @@ import { barnacle } from "./barnacle"
 const worker = barnacle.ingestion.startWorker({ pollIntervalMs: 500 });
 
 process.on("SIGTERM", async () => {
-	await worker.stop();
-	process.exit(0);
+  await worker.stop();
+  process.exit(0);
 });
 ```
 
@@ -118,7 +118,7 @@ process.on("SIGTERM", async () => {
 import { barnacle } from "./barnacle"
 
 export const cron = async () => {
-	await barnacle.ingestion.drain({ timeLimitMs: 25_000 });
+  await barnacle.ingestion.drain({ timeLimitMs: 25_000 });
 }
 ```
 
@@ -129,8 +129,8 @@ export const cron = async () => {
 import { barnacle } from "./barnacle"
 
 process.on("SIGTERM", async () => {
-	await barnacle.ingestion.drain();
-	process.exit(0);
+  await barnacle.ingestion.drain();
+  process.exit(0);
 });
 ```
 
@@ -159,7 +159,7 @@ import { LangfuseVercelAiSdkIntegration } from "@langfuse/vercel-ai-sdk";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 
 const sdk = new NodeSDK({
-	spanProcessors: [new LangfuseSpanProcessor()],
+  spanProcessors: [new LangfuseSpanProcessor()],
 });
 
 sdk.start();
@@ -173,7 +173,7 @@ registerTelemetry(new LangfuseVercelAiSdkIntegration());
 import { ObservabilityPortal } from "@barnacle/react";
 
 export default function ObservabilityPage() {
-	return <ObservabilityPortal baseUrl="/api/observability" />;
+  return <ObservabilityPortal baseUrl="/api/observability" />;
 }
 ```
 
