@@ -67,14 +67,14 @@ export const barnacle = createBarnacle({
 		// Optional. Used only when the SDK sends no cost for a generation.
 		modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
 		// Optional. Limits maximum size of an ingest payload after decompression.
-        maxIngestionBytes: 10 * 1024 * 1024,
+		maxIngestionBytes: 10 * 1024 * 1024,
 		// Optional. Sets ingest strategy. Default { mode: "inline" }
-        ingestion:
-			 // Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
+		ingestion:
+			// Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
 			| { mode: "inline" },
-			 // Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
+			// Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
 			| { mode: "queue" },
-			 // Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
+			// Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
 			| { mode: "buffer", flushIntervalMs?: 1000, maxBufferedSpans?: 50_000 }
 		// Optional. Passes your own logging functions.
 		logger: { info, warn, error, debug },
@@ -159,7 +159,7 @@ import { LangfuseVercelAiSdkIntegration } from "@langfuse/vercel-ai-sdk";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 
 const sdk = new NodeSDK({
-  spanProcessors: [new LangfuseSpanProcessor()],
+	spanProcessors: [new LangfuseSpanProcessor()],
 });
 
 sdk.start();
@@ -233,7 +233,7 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
 
- Lists return `{ data, meta: { page, limit, totalItems, totalPages } }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable).
+Lists return `{ data, meta: { page, limit, totalItems, totalPages } }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable).
 
 ### Typed client
 
