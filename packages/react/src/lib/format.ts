@@ -1,0 +1,70 @@
+export function formatDuration(ms: number | null | undefined): string {
+	if (ms === null || ms === undefined) return "–";
+	if (ms < 1000) return `${Math.round(ms)}ms`;
+	if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)}s`;
+	const minutes = Math.floor(ms / 60_000);
+	const seconds = Math.round((ms % 60_000) / 1000);
+	if (minutes < 60) return `${minutes}m ${seconds}s`;
+	return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+export function formatCost(usd: number | null | undefined): string {
+	if (usd === null || usd === undefined) return "–";
+	if (usd === 0) return "$0";
+	if (usd < 0.000001) return "<$0.000001";
+	if (usd < 1)
+		return `$${Number(usd.toPrecision(3)).toFixed(Math.min(8, 2 - Math.floor(Math.log10(usd))))}`
+			.replace(/(\.\d*?)0+$/, "$1")
+			.replace(/\.$/, "");
+	return `$${usd.toFixed(2)}`;
+}
+
+const compact = new Intl.NumberFormat(undefined, {
+	notation: "compact",
+	maximumFractionDigits: 1,
+});
+const whole = new Intl.NumberFormat();
+
+export function formatNumber(
+	n: number | null | undefined,
+	short = false,
+): string {
+	if (n === null || n === undefined) return "–";
+	return short && Math.abs(n) >= 10_000 ? compact.format(n) : whole.format(n);
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+	if (!iso) return "–";
+	return new Date(iso).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+	});
+}
+
+export function formatRelative(
+	iso: string | null | undefined,
+	now = Date.now(),
+): string {
+	if (!iso) return "–";
+	const diff = now - Date.parse(iso);
+	const abs = Math.abs(diff);
+	if (abs < 60_000) return "just now";
+	const units: [number, Intl.RelativeTimeFormatUnit][] = [
+		[86_400_000 * 30, "month"],
+		[86_400_000, "day"],
+		[3_600_000, "hour"],
+		[60_000, "minute"],
+	];
+	const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+	for (const [size, unit] of units) {
+		if (abs >= size) return rtf.format(-Math.round(diff / size), unit);
+	}
+	return "just now";
+}
+
+export function shortId(id: string): string {
+	return id.length > 12 ? `${id.slice(0, 8)}…` : id;
+}

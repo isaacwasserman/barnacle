@@ -1,0 +1,20 @@
+{
+	"name": "barnacle",
+	"private": true,
+	"type": "module",
+	"workspaces": ["packages/*", "apps/*"],
+	"scripts": {
+		"dev": "bun run build && bun run --cwd apps/demo dev",
+		"build": "bun run --cwd packages/core build && bun run --cwd packages/drizzle build && bun run --cwd packages/react build",
+		"test": "bun run build && bun run --cwd packages/core test && bun run --cwd packages/react test && bun run --cwd apps/demo test",
+		"typecheck": "bun run --cwd packages/core typecheck && bun run --cwd packages/drizzle typecheck && bun run --cwd packages/react typecheck && bun run --cwd apps/demo typecheck && bun run --cwd apps/bench typecheck",
+		"lint": "biome check packages/*/src apps/demo/src apps/demo/index.ts apps/bench/src",
+		"format": "biome format --write packages/*/src apps/demo/src apps/demo/index.ts apps/bench/src",
+		"bench": "bun run --cwd apps/bench bench"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^1.9.4",
+		"@types/bun": "latest",
+		"typescript": "^5.9.0"
+	}
+}
