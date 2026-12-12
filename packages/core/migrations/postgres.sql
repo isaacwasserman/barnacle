@@ -1,0 +1,74 @@
+CREATE TABLE IF NOT EXISTS barnacle_traces (
+  id text PRIMARY KEY NOT NULL,
+  name text,
+  user_id text,
+  session_id text,
+  environment text NOT NULL,
+  release text,
+  version text,
+  tags jsonb,
+  metadata jsonb,
+  input jsonb,
+  output jsonb,
+  timestamp text NOT NULL,
+  end_time text,
+  latency_ms integer,
+  level text NOT NULL,
+  observation_count integer NOT NULL,
+  input_tokens integer NOT NULL,
+  output_tokens integer NOT NULL,
+  total_tokens integer NOT NULL,
+  total_cost double precision,
+  created_at text NOT NULL,
+  updated_at text NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_traces_timestamp_idx ON barnacle_traces (timestamp);
+CREATE INDEX IF NOT EXISTS barnacle_traces_session_id_idx ON barnacle_traces (session_id);
+CREATE INDEX IF NOT EXISTS barnacle_traces_user_id_idx ON barnacle_traces (user_id);
+
+CREATE TABLE IF NOT EXISTS barnacle_observations (
+  id text PRIMARY KEY NOT NULL,
+  trace_id text NOT NULL,
+  parent_observation_id text,
+  type text NOT NULL,
+  name text NOT NULL,
+  environment text NOT NULL,
+  start_time text NOT NULL,
+  end_time text,
+  completion_start_time text,
+  latency_ms integer,
+  time_to_first_token_ms integer,
+  level text NOT NULL,
+  status_message text,
+  version text,
+  model text,
+  model_parameters jsonb,
+  input jsonb,
+  output jsonb,
+  metadata jsonb,
+  usage_details jsonb,
+  cost_details jsonb,
+  input_tokens integer NOT NULL,
+  output_tokens integer NOT NULL,
+  total_tokens integer NOT NULL,
+  input_cost double precision,
+  output_cost double precision,
+  total_cost double precision,
+  prompt_name text,
+  prompt_version integer,
+  created_at text NOT NULL,
+  updated_at text NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_observations_trace_id_idx ON barnacle_observations (trace_id);
+CREATE INDEX IF NOT EXISTS barnacle_observations_start_time_id_idx ON barnacle_observations (start_time, id);
+
+CREATE TABLE IF NOT EXISTS barnacle_ingest_queue (
+  id text PRIMARY KEY,
+  created_at text NOT NULL,
+  span_count integer NOT NULL,
+  spans jsonb NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_ingest_queue_created_at_idx ON barnacle_ingest_queue (created_at);

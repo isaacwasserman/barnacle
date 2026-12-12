@@ -1,0 +1,43 @@
+@import "./theme-vars.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+
+	--color-type-span: var(--bn-type-span);
+	--color-type-generation: var(--bn-type-generation);
+	--color-type-event: var(--bn-type-event);
+	--color-type-agent: var(--bn-type-agent);
+	--color-type-tool: var(--bn-type-tool);
+	--color-type-other: var(--bn-type-other);
+
+	--color-status-error: var(--bn-status-error);
+	--color-status-error-surface: var(--bn-status-error-surface);
+	--color-status-warning: var(--bn-status-warning);
+	--color-status-warning-surface: var(--bn-status-warning-surface);
+	--color-status-success: var(--bn-status-success);
+
+	--text-2xs: 0.6875rem;
+	--text-2xs--line-height: 1rem;
+}

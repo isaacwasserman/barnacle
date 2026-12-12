@@ -1,0 +1,801 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { barnacleSchema } from "./schema.js";
+import {
+	KEYS,
+	MOUNT,
+	SQLITE_DDL,
+	basicAuth,
+	createTestService,
+	exportRequest,
+	span,
+} from "./test-helpers.js";
+
+type Handler = ReturnType<typeof createTestService>["handler"];
+
+const T1 = "11111111111111111111111111111111";
+const T2 = "22222222222222222222222222222222";
+const T3 = "33333333333333333333333333333333";
+
+function ingest(handler: Handler, body: unknown, init: RequestInit = {}) {
+	return handler.handle(
+		new Request(`http://localhost${MOUNT}/api/public/otel/v1/traces`, {
+			method: "POST",
+			body: JSON.stringify(body),
+			...init,
+			headers: {
+				authorization: basicAuth(),
+				"content-type": "application/json",
+				...(init.headers as Record<string, string>),
+			},
+		}),
+	);
+}
+
+/** A read API request as `as`: a signed-in user id, `"key"` for the key pair, or null. */
+async function read<T = any>(
+	handler: Handler,
+	path: string,
+	as: string | null = "alice",
+) {
+	const headers: Record<string, string> =
+		as === "key"
+			? { authorization: basicAuth() }
+			: as
+				? { "x-test-user": as }
+				: {};
+	const res = await handler.handle(
+		new Request(`http://localhost${MOUNT}${path}`, { headers }),
+	);
+	return { status: res.status, body: (await res.json()) as T };
+}
+
+const DAY1 = "2026-01-01T00:00:00.000Z";
+const DAY3 = "2026-01-03T00:00:00.000Z";
+
+function metrics(handler: Handler, query: Record<string, unknown>) {
+	return read(
+		handler,
+		`/api/public/v2/metrics?query=${encodeURIComponent(
+			JSON.stringify({ fromTimestamp: DAY1, toTimestamp: DAY3, ...query }),
+		)}`,
+		"key",
+	);
+}
+
+function seed() {
+	return exportRequest([
+		span({
+			traceId: T1,
+			spanId: "1000000000000001",
+			name: "support-chat",
+			startMs: 0,
+			endMs: 2000,
+			attributes: {
+				"langfuse.trace.input": '"How do I reset my password?"',
+				"user.id": "user-a",
+				"session.id": "session-1",
+				"langfuse.trace.tags": ["support"],
+			},
+		}),
+		span({
+			traceId: T1,
+			spanId: "1000000000000002",
+			parentSpanId: "1000000000000001",
+			name: "llm",
+			startMs: 100,
+			endMs: 1500,
+			attributes: {
+				"langfuse.observation.type": "generation",
+				"langfuse.observation.model.name": "gpt-4o",
+				"langfuse.observation.usage_details": '{"input":100,"output":50}',
+				"langfuse.observation.output": '"Click forgot password."',
+			},
+		}),
+		span({
+			traceId: T2,
+			spanId: "2000000000000001",
+			name: "summarize",
+			startMs: 60_000,
+			endMs: 60_500,
+			error: "timeout",
+			attributes: {
+				"user.id": "user-b",
+				"session.id": "session-1",
+				"langfuse.observation.cost_details": '{"total":0.25}',
+			},
+		}),
+		span({
+			traceId: T3,
+			spanId: "3000000000000001",
+			name: "support-chat",
+			startMs: 86_400_000,
+			endMs: 86_400_300,
+			attributes: { "user.id": "user-a", "langfuse.environment": "staging" },
+		}),
+	]);
+}
+
+async function seeded(config = {}) {
+	const ctx = createTestService({
+		modelPrices: [
+			{ match: /^gpt-4o/, inputPerToken: 0.0000025, outputPerToken: 0.00001 },
+		],
+		...config,
+	});
+	const res = await ingest(ctx.handler, seed());
+	expect(res.status).toBe(200);
+	expect(await res.json()).toEqual({});
+	return ctx;
+}
+
+describe("ingestion", () => {
+	test("rejects missing or wrong credentials", async () => {
+		const { handler } = createTestService();
+		const none = await ingest(handler, seed(), {
+			headers: { authorization: "" },
+		});
+		expect(none.status).toBe(401);
+		const wrong = await ingest(handler, seed(), {
+			headers: { authorization: basicAuth({ ...KEYS, secretKey: "nope" }) },
+		});
+		expect(wrong.status).toBe(401);
+	});
+
+	test("refuses protobuf with 415", async () => {
+		const { handler } = createTestService();
+		const res = await ingest(handler, seed(), {
+			headers: { "content-type": "application/x-protobuf" },
+		});
+		expect(res.status).toBe(415);
+	});
+
+	test("accepts gzip bodies", async () => {
+		const { handler } = createTestService();
+		const res = await handler.handle(
+			new Request(`http://localhost${MOUNT}/api/public/otel/v1/traces`, {
+				method: "POST",
+				body: Bun.gzipSync(new TextEncoder().encode(JSON.stringify(seed()))),
+				headers: {
+					authorization: basicAuth(),
+					"content-type": "application/json",
+					"content-encoding": "gzip",
+				},
+			}),
+		);
+		expect(res.status).toBe(200);
+		const { body } = await read(handler, "/api/public/v2/traces");
+		expect(body.meta.totalItems).toBe(3);
+	});
+
+	test("reports rejected spans as a partial success", async () => {
+		const { handler } = createTestService();
+		const res = await ingest(
+			handler,
+			exportRequest([
+				span({
+					traceId: "bad",
+					spanId: "1000000000000001",
+					name: "x",
+					startMs: 0,
+				}),
+			]),
+		);
+		expect(await res.json()).toMatchObject({
+			partialSuccess: { rejectedSpans: 1 },
+		});
+	});
+
+	test("refuses bodies above maxIngestionBytes", async () => {
+		const { handler } = createTestService({ maxIngestionBytes: 100 });
+		const res = await ingest(handler, seed());
+		expect(res.status).toBe(413);
+	});
+
+	test("health probe", async () => {
+		const { handler } = createTestService();
+		const res = await handler.handle(
+			new Request(`http://localhost${MOUNT}/api/public/health`),
+		);
+		expect(await res.json()).toEqual({ status: "OK", version: "barnacle" });
+	});
+
+	test("an update to the same span replaces it and keeps one row", async () => {
+		const { handler } = await seeded();
+		await ingest(
+			handler,
+			exportRequest([
+				span({
+					traceId: T1,
+					spanId: "1000000000000002",
+					parentSpanId: "1000000000000001",
+					name: "llm-renamed",
+					startMs: 100,
+					endMs: 1500,
+				}),
+			]),
+		);
+		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body.observations.map((o: any) => o.name)).toEqual([
+			"support-chat",
+			"llm-renamed",
+		]);
+		expect(body.observationCount).toBe(2);
+		// The new version has no usage, so the trace drops the old version's tokens.
+		expect(body.inputTokens).toBe(0);
+		expect(body.outputTokens).toBe(0);
+		expect(body.totalCost ?? 0).toBeCloseTo(0, 12);
+	});
+});
+
+describe("ingestion modes", () => {
+	const traceCount = async (handler: Handler) =>
+		(await read(handler, "/api/public/v2/traces")).body.meta.totalItems;
+
+	test("buffer mode answers before it writes, and drain writes", async () => {
+		const { service, handler } = createTestService({
+			ingestion: { mode: "buffer", flushIntervalMs: 60_000 },
+		});
+		expect((await ingest(handler, seed())).status).toBe(200);
+		expect(await traceCount(handler)).toBe(0);
+		expect(await service.ingestion.drain()).toEqual({ spans: 4 });
+		expect(await traceCount(handler)).toBe(3);
+	});
+
+	test("a full buffer answers 503 with retry-after", async () => {
+		const { handler } = createTestService({
+			ingestion: { mode: "buffer", maxBufferedSpans: 2 },
+		});
+		const res = await ingest(handler, seed());
+		expect(res.status).toBe(503);
+		expect(res.headers.get("retry-after")).toBe("1");
+	});
+
+	test("queue mode stores requests until drain or a worker writes them", async () => {
+		const { service, handler, inner } = createTestService({
+			ingestion: { mode: "queue" },
+		});
+		await ingest(handler, seed());
+		await ingest(handler, seed());
+		expect(await traceCount(handler)).toBe(0);
+		expect(await service.ingestion.drain()).toEqual({ queueRows: 2 });
+		const detail = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(detail.body.observationCount).toBe(2);
+
+		await ingest(handler, seed());
+		const worker = service.ingestion.startWorker({ pollIntervalMs: 5 });
+		for (let i = 0; i < 100; i++) {
+			const { n } = inner
+				.query("select count(*) as n from barnacle_ingest_queue")
+				.get() as { n: number };
+			if (!n) break;
+			await Bun.sleep(5);
+		}
+		await worker.stop();
+		expect(
+			inner.query("select count(*) as n from barnacle_ingest_queue").get(),
+		).toEqual({ n: 0 });
+	});
+
+	test("a queued row that cannot be written is dropped, not retried forever", async () => {
+		const { service, handler, inner } = createTestService({
+			ingestion: { mode: "queue" },
+		});
+		await ingest(handler, seed());
+		inner.run(
+			"insert into barnacle_ingest_queue values ('bad', '0', 1, '[{\"observation\":null}]')",
+		);
+		expect(await service.ingestion.drain()).toEqual({ queueRows: 1 });
+		expect(await traceCount(handler)).toBe(3);
+		expect(
+			inner.query("select count(*) as n from barnacle_ingest_queue").get(),
+		).toEqual({ n: 0 });
+	});
+
+	test("startWorker needs queue mode", () => {
+		const { service } = createTestService();
+		expect(() => service.ingestion.startWorker()).toThrow(/queue/);
+	});
+});
+
+describe("read API", () => {
+	test("accepts the key pair or a session that passes canAccess", async () => {
+		const { handler } = await seeded({
+			canAccess: (u: { id: string }) => u.id === "alice",
+		});
+		const path = "/api/public/v2/traces";
+		expect((await read(handler, path, null)).status).toBe(401);
+		expect((await read(handler, path, "mallory")).status).toBe(403);
+		expect((await read(handler, path, "alice")).status).toBe(200);
+		expect((await read(handler, path, "key")).status).toBe(200);
+		const wrong = await handler.handle(
+			new Request(`http://localhost${MOUNT}${path}`, {
+				headers: { authorization: basicAuth({ ...KEYS, secretKey: "nope" }) },
+			}),
+		);
+		expect(wrong.status).toBe(401);
+	});
+
+	test("projects", async () => {
+		const { handler } = createTestService();
+		const { body } = await read(handler, "/api/public/projects", "key");
+		expect(body.data[0]).toMatchObject({
+			id: "barnacle",
+			organization: { id: "barnacle" },
+		});
+	});
+
+	test("v2 observations: field groups, prices, and order", async () => {
+		const { handler } = await seeded();
+		const { body } = await read(handler, "/api/public/v2/observations", "key");
+		expect(body.data.map((o: any) => o.name)).toEqual([
+			"support-chat",
+			"summarize",
+			"llm",
+			"support-chat",
+		]);
+		const llm = body.data[2];
+		expect(llm).toMatchObject({
+			traceId: T1,
+			projectId: "barnacle",
+			type: "GENERATION",
+			userId: "user-a",
+			sessionId: "session-1",
+			isRootObservation: false,
+			inputPrice: "0.0000025",
+			outputPrice: "0.00001",
+		});
+		expect(llm).not.toHaveProperty("input");
+		expect(body.meta).toEqual({});
+
+		const io = await read(
+			handler,
+			"/api/public/v2/observations?type=GENERATION&fields=core,io,usage,metrics,trace_context",
+			"key",
+		);
+		expect(io.body.data).toHaveLength(1);
+		expect(io.body.data[0]).toMatchObject({
+			output: "Click forgot password.",
+			usageDetails: { input: 100, output: 50 },
+			latency: 1.4,
+			tags: ["support"],
+			traceName: "support-chat",
+		});
+		expect(io.body.data[0]).not.toHaveProperty("name");
+	});
+
+	test("v2 observations: filters and cursor", async () => {
+		const { handler } = await seeded();
+		const names = async (query: string) =>
+			(
+				await read(handler, `/api/public/v2/observations?${query}`, "key")
+			).body.data.map((o: any) => o.name);
+		expect(await names("userId=user-a")).toEqual([
+			"support-chat",
+			"llm",
+			"support-chat",
+		]);
+		expect(await names("environment=staging")).toEqual(["support-chat"]);
+		expect(await names("environment=staging&environment=default")).toHaveLength(
+			4,
+		);
+		expect(await names("parentObservationId=")).toHaveLength(3);
+		expect(await names("isRootObservation=false")).toEqual(["llm"]);
+		expect(await names("level=ERROR")).toEqual(["summarize"]);
+		const filter = (conditions: unknown) =>
+			`filter=${encodeURIComponent(JSON.stringify(conditions))}`;
+		expect(
+			await names(
+				filter([
+					{ type: "number", column: "latency", operator: ">", value: 1 },
+				]),
+			),
+		).toEqual(["llm", "support-chat"]);
+		expect(
+			await names(
+				filter([
+					{
+						type: "arrayOptions",
+						column: "tags",
+						operator: "any of",
+						value: ["support"],
+					},
+				]),
+			),
+		).toEqual(["llm", "support-chat"]);
+		expect(
+			await names(
+				`userId=user-b&type=SPAN&${filter([
+					{ type: "string", column: "userId", operator: "=", value: "user-a" },
+				])}`,
+			),
+		).toEqual(["support-chat", "support-chat"]);
+		expect(
+			await names(
+				`fromStartTime=2026-01-02T00:00:00Z&${filter([
+					{
+						type: "datetime",
+						column: "startTime",
+						operator: "<",
+						value: "2026-01-01T00:00:01Z",
+					},
+				])}`,
+			),
+		).toEqual(["llm", "support-chat"]);
+		const unknown = await read(
+			handler,
+			`/api/public/v2/observations?${filter([{ type: "string", column: "nope", operator: "=", value: "x" }])}`,
+			"key",
+		);
+		expect(unknown.status).toBe(400);
+		const parse = await read(
+			handler,
+			"/api/public/v2/observations?parseIoAsJson=true",
+			"key",
+		);
+		expect(parse.status).toBe(400);
+
+		const first = await read(
+			handler,
+			"/api/public/v2/observations?limit=3",
+			"key",
+		);
+		expect(first.body.data).toHaveLength(3);
+		const next = await read(
+			handler,
+			`/api/public/v2/observations?limit=3&cursor=${first.body.meta.cursor}`,
+			"key",
+		);
+		expect(next.body.data.map((o: any) => o.name)).toEqual(["support-chat"]);
+		expect(next.body.meta.cursor).toBeUndefined();
+	});
+
+	test("v2 metrics: aggregations, dimensions, and time buckets", async () => {
+		const { handler } = await seeded();
+		const totals = await metrics(handler, {
+			view: "traces",
+			metrics: [
+				{ measure: "count", aggregation: "count" },
+				{ measure: "uniqueUsers", aggregation: "count" },
+				{ measure: "latency", aggregation: "p50" },
+				{ measure: "latency", aggregation: "max" },
+				{ measure: "totalCost", aggregation: "sum" },
+			],
+		});
+		expect(totals.body.data).toHaveLength(1);
+		expect(totals.body.data[0]).toMatchObject({
+			count_count: 3,
+			count_uniqueUsers: 2,
+			p50_latency: 500,
+			max_latency: 2000,
+		});
+
+		const models = await metrics(handler, {
+			view: "observations",
+			dimensions: [{ field: "providedModelName" }],
+			metrics: [
+				{ measure: "count", aggregation: "count" },
+				{ measure: "inputTokens", aggregation: "sum" },
+			],
+			filters: [
+				{ type: "null", column: "providedModelName", operator: "is not null" },
+			],
+		});
+		expect(models.body.data).toEqual([
+			{ providedModelName: "gpt-4o", count_count: 1, sum_inputTokens: 100 },
+		]);
+
+		const daily = await metrics(handler, {
+			view: "traces",
+			metrics: [{ measure: "count", aggregation: "count" }],
+			timeDimension: { granularity: "day" },
+		});
+		expect(daily.body.data).toEqual([
+			{ time_dimension: "2026-01-01T00:00:00.000Z", count_count: 2 },
+			{ time_dimension: "2026-01-02T00:00:00.000Z", count_count: 1 },
+			{ time_dimension: "2026-01-03T00:00:00.000Z", count_count: 0 },
+		]);
+
+		const tags = await metrics(handler, {
+			view: "observations",
+			dimensions: [{ field: "tags" }, { field: "isRootObservation" }],
+			metrics: [{ measure: "count", aggregation: "count" }],
+			orderBy: [{ field: "isRootObservation", direction: "desc" }],
+		});
+		expect(tags.body.data).toEqual([
+			{ tags: "support", isRootObservation: true, count_count: 1 },
+			{ tags: "support", isRootObservation: false, count_count: 1 },
+		]);
+
+		const histogram = await metrics(handler, {
+			view: "observations",
+			metrics: [{ measure: "latency", aggregation: "histogram" }],
+			config: { bins: 2 },
+		});
+		expect(histogram.body.data[0].histogram_latency).toEqual([
+			[300, 1150, 2],
+			[1150, 2000, 2],
+		]);
+
+		const highCardinality = await metrics(handler, {
+			view: "observations",
+			dimensions: [{ field: "traceId" }],
+			metrics: [{ measure: "count", aggregation: "count" }],
+		});
+		expect(highCardinality.status).toBe(400);
+	});
+
+	test("trace detail aggregates observations, prices, and root fallbacks", async () => {
+		const { handler } = await seeded();
+		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body).toMatchObject({
+			id: T1,
+			name: "support-chat",
+			userId: "user-a",
+			sessionId: "session-1",
+			tags: ["support"],
+			input: "How do I reset my password?",
+			latencyMs: 2000,
+			observationCount: 2,
+			inputTokens: 100,
+			outputTokens: 50,
+			totalTokens: 150,
+			level: "DEFAULT",
+		});
+		expect(body.totalCost).toBeCloseTo(100 * 0.0000025 + 50 * 0.00001, 10);
+		const generation = body.observations.find(
+			(o: any) => o.type === "GENERATION",
+		);
+		expect(generation).toMatchObject({
+			model: "gpt-4o",
+			output: "Click forgot password.",
+		});
+		expect((await read(handler, "/api/public/v2/traces/missing")).status).toBe(
+			404,
+		);
+	});
+
+	test("lists and searches traces", async () => {
+		const { handler } = await seeded();
+		const all = await read(handler, "/api/public/v2/traces");
+		expect(all.body.data.map((t: any) => t.id)).toEqual([T3, T2, T1]);
+		expect(all.body.data[2].inputPreview).toBe("How do I reset my password?");
+
+		const search = async (q: string) =>
+			(
+				await read(handler, `/api/public/v2/traces?q=${encodeURIComponent(q)}`)
+			).body.data.map((t: any) => t.id);
+		expect(await search("level:ERROR")).toEqual([T2]);
+		expect(await search("user:user-a")).toEqual([T3, T1]);
+		expect(await search("tag:support")).toEqual([T1]);
+		expect(await search("model:gpt")).toEqual([T1]);
+		expect(await search("latency:>1000")).toEqual([T1]);
+		expect(await search("cost:>0.1")).toEqual([T2]);
+		expect(await search("input:password")).toEqual([T1]);
+		expect(await search("summ")).toEqual([T2]);
+		expect(await search("env:staging OR level:ERROR")).toEqual([T3, T2]);
+		expect(await search("NOT user:user-a")).toEqual([T2]);
+		expect(await search("latency:[1000 TO 3000]")).toEqual([T1]);
+		expect(await search("timestamp:>=2026-01-02")).toEqual([T3]);
+		expect(
+			await search('timestamp:>="2026-01-01T00:00:30Z" timestamp:<2026-01-02'),
+		).toEqual([T2]);
+
+		const bad = await read(handler, "/api/public/v2/traces?q=nope:1");
+		expect(bad.status).toBe(400);
+
+		const sorted = await read(
+			handler,
+			"/api/public/v2/traces?orderBy=totalCost.desc&limit=1",
+		);
+		expect(sorted.body.data[0].id).toBe(T2);
+		expect(sorted.body.meta).toEqual({
+			page: 1,
+			limit: 1,
+			totalItems: 3,
+			totalPages: 3,
+		});
+		const page2 = await read(handler, "/api/public/v2/traces?limit=1&page=2");
+		expect(page2.body.data[0].id).toBe(T2);
+
+		const scoped = await read(
+			handler,
+			"/api/public/v2/traces?environment=staging",
+		);
+		expect(scoped.body.data.map((t: any) => t.id)).toEqual([T3]);
+		const tagged = await read(
+			handler,
+			"/api/public/v2/traces?tags=support&userId=user-a",
+		);
+		expect(tagged.body.data.map((t: any) => t.id)).toEqual([T1]);
+	});
+
+	test("sessions and users", async () => {
+		const { handler } = await seeded();
+		const sessions = await read(handler, "/api/public/v2/sessions");
+		expect(sessions.body.meta.totalItems).toBe(1);
+		expect(sessions.body.data[0]).toMatchObject({
+			id: "session-1",
+			traceCount: 2,
+			errorCount: 1,
+		});
+		expect(sessions.body.data[0].userIds.sort()).toEqual(["user-a", "user-b"]);
+
+		const session = await read(handler, "/api/public/v2/sessions/session-1");
+		expect(session.body.traces.map((t: any) => t.id)).toEqual([T1, T2]);
+		expect(session.body.traces[0].output).toBeNull();
+
+		const users = await read(handler, "/api/public/v2/users");
+		expect(users.body.data.map((u: any) => [u.id, u.traceCount])).toEqual([
+			["user-a", 2],
+			["user-b", 1],
+		]);
+	});
+});
+
+test("deleteTracesBefore removes old traces and their observations", async () => {
+	const { service, handler } = await seeded();
+	const result = await service.serviceMethods.deleteTracesBefore({
+		before: new Date("2026-01-01T12:00:00Z"),
+	});
+	expect(result.deletedTraces).toBe(2);
+	const { body } = await read(handler, "/api/public/v2/traces");
+	expect(body.data.map((t: any) => t.id)).toEqual([T3]);
+});
+
+test("the SQLite migration matches the schema", () => {
+	const snake = (s: string) =>
+		s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+	for (const table of Object.values(barnacleSchema.tables)) {
+		const block =
+			SQLITE_DDL.split(
+				`CREATE TABLE IF NOT EXISTS barnacle_${table.name} (`,
+			)[1]?.split(");")[0] ?? "";
+		const columns = block
+			.split("\n")
+			.map((line) => line.trim().split(" ")[0])
+			.filter(Boolean);
+		expect(columns).toEqual(Object.keys(table.columns).map(snake));
+	}
+});
+
+test("the SQL migrations have the schema's indexes", () => {
+	const snake = (s: string) =>
+		s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+	const postgres = readFileSync(
+		new URL("../migrations/postgres.sql", import.meta.url),
+		"utf8",
+	);
+	for (const ddl of [SQLITE_DDL, postgres]) {
+		const declared = Object.values(barnacleSchema.tables).flatMap((table) =>
+			(table.indexes ?? []).map(({ columns }) => {
+				const cols = columns.map(snake);
+				return `CREATE INDEX IF NOT EXISTS barnacle_${table.name}_${cols.join("_")}_idx ON barnacle_${table.name} (${cols.join(", ")});`;
+			}),
+		);
+		const inFile = ddl.split("\n").filter((l) => l.startsWith("CREATE INDEX"));
+		expect(inFile.sort()).toEqual(declared.sort());
+	}
+});
+
+describe("MCP", () => {
+	async function mcp(
+		handler: Handler,
+		method: string,
+		params: Record<string, unknown> = {},
+		authorization = basicAuth(),
+	) {
+		const res = await handler.handle(
+			new Request(`http://localhost${MOUNT}/mcp`, {
+				method: "POST",
+				headers: {
+					authorization,
+					"content-type": "application/json",
+					accept: "application/json, text/event-stream",
+					"mcp-protocol-version": "2025-06-18",
+				},
+				body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+			}),
+		);
+		const text = await res.text();
+		const data = text.startsWith("{")
+			? text
+			: (text.match(/^data: (.*)$/m)?.[1] ?? "null");
+		return { status: res.status, body: JSON.parse(data) };
+	}
+
+	async function call(handler: Handler, args: Record<string, unknown>) {
+		const { body } = await mcp(handler, "tools/call", {
+			name: "query",
+			arguments: args,
+		});
+		const result = body.result;
+		return {
+			isError: result.isError,
+			data: JSON.parse(result.content[0].text),
+		};
+	}
+
+	test("needs the key pair; a session is not enough", async () => {
+		const { handler } = await seeded();
+		const none = await handler.handle(
+			new Request(`http://localhost${MOUNT}/mcp`, {
+				method: "POST",
+				headers: { "x-test-user": "alice" },
+			}),
+		);
+		expect(none.status).toBe(401);
+		expect(none.headers.get("www-authenticate")).toContain("Basic");
+		const wrong = await mcp(
+			handler,
+			"tools/list",
+			{},
+			basicAuth({ ...KEYS, secretKey: "nope" }),
+		);
+		expect(wrong.status).toBe(401);
+	});
+
+	test("lists one read-only query tool", async () => {
+		const { handler } = await seeded();
+		const { status, body } = await mcp(handler, "tools/list");
+		expect(status).toBe(200);
+		expect(body.result.tools.map((t: { name: string }) => t.name)).toEqual([
+			"query",
+		]);
+		expect(body.result.tools[0].annotations.readOnlyHint).toBe(true);
+	});
+
+	test("query returns the read API output for each target", async () => {
+		const { handler } = await seeded();
+		const filter = [
+			{ type: "string", column: "name", operator: "contains", value: "chat" },
+		];
+		const observations = await call(handler, {
+			target: "observations",
+			params: { filter, fields: "core,basic", limit: 10 },
+		});
+		expect(observations.isError).toBe(false);
+		expect(observations.data).toEqual(
+			(
+				await read(
+					handler,
+					`/api/public/v2/observations?fields=core,basic&limit=10&filter=${encodeURIComponent(JSON.stringify(filter))}`,
+				)
+			).body,
+		);
+
+		const metricsQuery = {
+			view: "traces",
+			metrics: [{ measure: "count", aggregation: "count" }],
+			fromTimestamp: DAY1,
+			toTimestamp: DAY3,
+		};
+		const viaMcp = await call(handler, {
+			target: "metrics",
+			params: metricsQuery,
+		});
+		expect(viaMcp.data).toEqual((await metrics(handler, metricsQuery)).body);
+
+		const trace = await call(handler, { target: "trace", id: T1 });
+		expect(trace.data).toEqual(
+			(await read(handler, `/api/public/v2/traces/${T1}`)).body,
+		);
+
+		const traces = await call(handler, {
+			target: "traces",
+			params: { environment: ["default", "staging"], limit: 2 },
+		});
+		expect(traces.data.meta.limit).toBe(2);
+	});
+
+	test("query reports read API errors as tool errors", async () => {
+		const { handler } = await seeded();
+		const missing = await call(handler, { target: "trace", id: "nope" });
+		expect(missing.isError).toBe(true);
+		const bad = await call(handler, {
+			target: "metrics",
+			params: { view: "nope", metrics: [] },
+		});
+		expect(bad.isError).toBe(true);
+	});
+});

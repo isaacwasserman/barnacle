@@ -1,0 +1,74 @@
+CREATE TABLE IF NOT EXISTS barnacle_traces (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT,
+  user_id TEXT,
+  session_id TEXT,
+  environment TEXT NOT NULL,
+  release TEXT,
+  version TEXT,
+  tags TEXT,
+  metadata TEXT,
+  input TEXT,
+  output TEXT,
+  timestamp TEXT NOT NULL,
+  end_time TEXT,
+  latency_ms INTEGER,
+  level TEXT NOT NULL,
+  observation_count INTEGER NOT NULL,
+  input_tokens INTEGER NOT NULL,
+  output_tokens INTEGER NOT NULL,
+  total_tokens INTEGER NOT NULL,
+  total_cost REAL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_traces_timestamp_idx ON barnacle_traces (timestamp);
+CREATE INDEX IF NOT EXISTS barnacle_traces_session_id_idx ON barnacle_traces (session_id);
+CREATE INDEX IF NOT EXISTS barnacle_traces_user_id_idx ON barnacle_traces (user_id);
+
+CREATE TABLE IF NOT EXISTS barnacle_observations (
+  id TEXT PRIMARY KEY NOT NULL,
+  trace_id TEXT NOT NULL,
+  parent_observation_id TEXT,
+  type TEXT NOT NULL,
+  name TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT,
+  completion_start_time TEXT,
+  latency_ms INTEGER,
+  time_to_first_token_ms INTEGER,
+  level TEXT NOT NULL,
+  status_message TEXT,
+  version TEXT,
+  model TEXT,
+  model_parameters TEXT,
+  input TEXT,
+  output TEXT,
+  metadata TEXT,
+  usage_details TEXT,
+  cost_details TEXT,
+  input_tokens INTEGER NOT NULL,
+  output_tokens INTEGER NOT NULL,
+  total_tokens INTEGER NOT NULL,
+  input_cost REAL,
+  output_cost REAL,
+  total_cost REAL,
+  prompt_name TEXT,
+  prompt_version INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_observations_trace_id_idx ON barnacle_observations (trace_id);
+CREATE INDEX IF NOT EXISTS barnacle_observations_start_time_id_idx ON barnacle_observations (start_time, id);
+
+CREATE TABLE IF NOT EXISTS barnacle_ingest_queue (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  span_count INTEGER NOT NULL,
+  spans TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_ingest_queue_created_at_idx ON barnacle_ingest_queue (created_at);

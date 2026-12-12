@@ -1,0 +1,220 @@
+import {
+	type HandlerOptions,
+	type SecurityScheme,
+	createFutonicServiceConstructor,
+	defineService,
+} from "futonic";
+import { z } from "zod";
+import { createBarnacleEndpoints } from "./endpoints/index.js";
+import {
+	type DrainOptions,
+	type IngestWorker,
+	type IngestWorkerOptions,
+	drain,
+	processQueueBatch,
+	startIngestWorker,
+} from "./ingestion.js";
+import { createMcpEndpoint } from "./mcp.js";
+import { barnacleSchema } from "./schema.js";
+import type { AuthLike, BarnacleConfig } from "./types.js";
+
+export {
+	DEFAULT_MAX_INGESTION_BYTES,
+	LEVELS,
+	OBSERVATION_TYPES,
+} from "./types.js";
+export type {
+	DrainOptions,
+	IngestWorker,
+	IngestWorkerOptions,
+} from "./ingestion.js";
+export type {
+	ApiKeyPair,
+	AuthLike,
+	BarnacleConfig,
+	IngestionConfig,
+	Level,
+	ModelPrice,
+	ObservationType,
+	SessionUser,
+} from "./types.js";
+export type {
+	Observation,
+	Page,
+	PageMeta,
+	SessionDetail,
+	SessionSummary,
+	TraceDetail,
+	TraceSummary,
+	UserSummary,
+} from "./dto.js";
+export type { Condition } from "./conditions.js";
+export type { MetricsQuery, MetricsRow } from "./metrics.js";
+export type { BarnacleSchema } from "./schema.js";
+export { TRACE_SEARCH_FIELDS } from "./filter.js";
+
+export type * from "better-call";
+export type * from "futonic";
+
+const configSchema = z.object({
+	auth: z.custom<AuthLike>((value) => value != null, {
+		message: "auth is required",
+	}),
+	apiKey: z.object({
+		publicKey: z.string().min(1),
+		secretKey: z.string().min(1),
+	}),
+	canAccess: z
+		.custom<BarnacleConfig["canAccess"]>(
+			(v) => v == null || typeof v === "function",
+		)
+		.optional(),
+	modelPrices: z
+		.array(
+			z.object({
+				match: z.union([z.string(), z.instanceof(RegExp)]),
+				inputPerToken: z.number(),
+				outputPerToken: z.number(),
+			}),
+		)
+		.optional(),
+	maxIngestionBytes: z.number().int().positive().optional(),
+	ingestion: z
+		.discriminatedUnion("mode", [
+			z.object({ mode: z.literal("inline") }),
+			z.object({
+				mode: z.literal("buffer"),
+				flushIntervalMs: z.number().int().positive().optional(),
+				maxBufferedSpans: z.number().int().positive().optional(),
+			}),
+			z.object({ mode: z.literal("queue") }),
+		])
+		.optional(),
+});
+
+export const barnacleServiceDefinition = defineService({
+	id: "barnacle",
+	dbSchema: barnacleSchema,
+	configSchema,
+	endpoints: (defineEndpoint) => createBarnacleEndpoints(defineEndpoint),
+	serviceMethods: (define) => ({
+		/** Writes buffered or queued spans now. See {@link Barnacle.ingestion}. */
+		drainIngestion: define((options: DrainOptions, svc) => drain(svc, options)),
+		processIngestQueueBatch: define(async (_: undefined, svc) =>
+			processQueueBatch(svc),
+		),
+		/** Deletes traces (and their observations) that started before `before`. */
+		deleteTracesBefore: define(async (input: { before: Date }, { db }) => {
+			const cutoff = input.before.toISOString();
+			return db.transaction().execute(async (trx) => {
+				await trx
+					.deleteFrom("observations")
+					.where("traceId", "in", (eb) =>
+						eb
+							.selectFrom("traces")
+							.select("traces.id")
+							.where("traces.timestamp", "<", cutoff),
+					)
+					.execute();
+				const result = await trx
+					.deleteFrom("traces")
+					.where("timestamp", "<", cutoff)
+					.executeTakeFirst();
+				return { deletedTraces: Number(result.numDeletedRows) };
+			});
+		}),
+	}),
+});
+
+const barnacleConstructor = createFutonicServiceConstructor(
+	barnacleServiceDefinition,
+);
+
+const securitySchemes: Record<string, SecurityScheme> = {
+	sessionCookie: {
+		type: "apiKey",
+		in: "cookie",
+		name: "better-auth.session_token",
+		description:
+			"The host's better-auth session cookie. It authorizes the read API, as an alternative to `langfuseBasic`.",
+	},
+	langfuseBasic: {
+		type: "http",
+		scheme: "basic",
+		description:
+			"Langfuse key pair as HTTP Basic auth: the public key is the user name and the secret key is the password. It authorizes ingestion and the read API.",
+	},
+};
+
+function withAuthDocs(options: HandlerOptions): HandlerOptions {
+	if (options.openApi === false) return options;
+	const openApi = options.openApi ?? {};
+	return {
+		...options,
+		openApi: {
+			...openApi,
+			info: { title: "Barnacle", version: "0.1.0", ...openApi.info },
+			securitySchemes: { ...securitySchemes, ...openApi.securitySchemes },
+			security: openApi.security ?? [
+				{ langfuseBasic: [] },
+				{ sessionCookie: [] },
+			],
+		},
+	};
+}
+
+/** Options for {@link createBarnacle}: `config`, `database`, and an optional `logger`. */
+export type BarnacleArgs = Parameters<typeof barnacleConstructor>[0];
+
+export type BarnacleEndpoints = ReturnType<typeof createBarnacleEndpoints>;
+
+/** Endpoints type for the typed client. */
+export type BarnacleRouter = BarnacleEndpoints;
+
+/**
+ * Creates the Barnacle service. Mount `createHandler({ basePath })` on a
+ * catch-all route, then point Langfuse SDKs at that base path.
+ */
+export function createBarnacle(options: BarnacleArgs) {
+	const service = barnacleConstructor(options);
+	return {
+		...service,
+		createHandler: (handlerOptions: HandlerOptions) => {
+			const handler = service.createHandler(withAuthDocs(handlerOptions));
+			const basePath = handlerOptions.basePath.replace(/\/$/, "");
+			const mcp = createMcpEndpoint(options.config, basePath, handler.handle);
+			return {
+				handle: (request: Request) =>
+					new URL(request.url).pathname === `${basePath}/mcp`
+						? mcp(request)
+						: handler.handle(request),
+			};
+		},
+		ingestion: {
+			/**
+			 * Writes buffered spans (`buffer` mode) or queued spans (`queue` mode)
+			 * until none remain or `timeLimitMs` passes. Call it on shutdown, or
+			 * from a scheduled job on a serverless host.
+			 */
+			drain: (drainOptions: DrainOptions = {}) =>
+				service.serviceMethods.drainIngestion(drainOptions),
+			/**
+			 * Starts a loop that writes queued spans (`queue` mode). Start it once
+			 * at startup, in the web process or in a separate worker process.
+			 */
+			startWorker: (workerOptions: IngestWorkerOptions = {}): IngestWorker => {
+				if (options.config.ingestion?.mode !== "queue") {
+					throw new Error('startWorker needs config.ingestion.mode "queue"');
+				}
+				return startIngestWorker(
+					() => service.serviceMethods.processIngestQueueBatch(undefined),
+					(error) =>
+						(options.logger ?? console).error("ingest worker failed", error),
+					workerOptions,
+				);
+			},
+		},
+	};
+}
+
+export type Barnacle = ReturnType<typeof createBarnacle>;

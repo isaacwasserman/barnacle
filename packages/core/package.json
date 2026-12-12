@@ -1,0 +1,48 @@
+{
+	"name": "@barnacle/core",
+	"version": "0.1.0",
+	"description": "Embeddable, Langfuse-compatible LLM observability service built on futonic",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./client": {
+			"types": "./dist/client.d.ts",
+			"import": "./dist/client.js"
+		},
+		"./migrations/*": "./migrations/*"
+	},
+	"scripts": {
+		"build": "bun run scripts/build.ts",
+		"prepack": "cp ../../README.md README.md",
+		"test": "bun test",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/server": "2.5.0",
+		"@standard-schema/spec": "^1.1.0",
+		"better-call": "^2.0.5",
+		"futonic": "0.2.1-canary.3f0be12",
+		"kysely": "^0.29.3",
+		"liqe": "^3.8.7",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.0"
+	},
+	"files": ["dist", "migrations", "README.md"],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/isaacwasserman/barnacle.git",
+		"directory": "packages/core"
+	},
+	"homepage": "https://github.com/isaacwasserman/barnacle#readme",
+	"bugs": "https://github.com/isaacwasserman/barnacle/issues",
+	"license": "MIT"
+}

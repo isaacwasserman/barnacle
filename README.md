@@ -1,5 +1,303 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/icon.svg" width="64" height="64" alt="">
 
 # barnacle
 
-Created in [T3 Code](https://t3.codes).
+**Embedded LLM observability for TypeScript apps. Langfuse-compatible.**
+
+Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It runs in your application's process, keeps its tables in your database, and uses your [better-auth](https://better-auth.com) sessions. You do not deploy a separate observability server.
+
+- **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel` v4+) at your app. Only the base URL and key pair change.
+- **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or the host's better-auth session.
+- **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It uses shadcn theme tokens, so it follows your design system.
+
+## Usage
+
+### 0. Install
+
+```sh
+npm install @barnacle/core
+npm install @barnacle/drizzle   # optional: Drizzle schema
+npm install @barnacle/react     # optional: React viewer
+# or: pnpm add / bun add
+```
+
+### 1. Create the tables
+
+Barnacle uses three tables: `barnacle_traces`, `barnacle_observations`, and `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)).
+
+#### With Drizzle
+
+If you're using Drizzle, just add our schema generator to your existing `schema.ts`, and let `drizzle-kit` make the migration:
+
+```ts
+// schema.ts
+import * as pg from "drizzle-orm/pg-core";
+import { generateBarnacleSchema } from "@barnacle/drizzle";
+
+export const { barnacleTraces, barnacleObservations, barnacleIngestQueue } =
+	generateBarnacleSchema("pg", pg);
+```
+
+#### Without Drizzle
+
+With other tools, use the SQL files in the package.:
+
+- `@barnacle/core/migrations/sqlite.sql`
+- `@barnacle/core/migrations/postgres.sql`
+- `@barnacle/core/migrations/mysql.sql`
+
+### 2. Create the service
+
+```ts
+// barnacle.ts
+import { createBarnacle } from "@barnacle/core";
+import { auth } from "./auth"; // your better-auth instance
+import { pool } from "./db";
+
+export const barnacle = createBarnacle({
+	database: { connection: pool, provider: "pg" },
+	config: {
+		auth,
+		apiKey: {
+			publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
+			secretKey: process.env.LANGFUSE_SECRET_KEY!,
+		},
+		// Optional. All signed-in users can read the data when you omit it.
+		canAccess: (user) => user.email?.endsWith("@acme.com") ?? false,
+		// Optional. Used only when the SDK sends no cost for a generation.
+		modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
+		// Optional. Limits maximum size of an ingest payload after decompression.
+        maxIngestionBytes: 10 * 1024 * 1024,
+		// Optional. Sets ingest strategy. Default { mode: "inline" }
+        ingestion:
+			 // Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
+			| { mode: "inline" },
+			 // Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
+			| { mode: "queue" },
+			 // Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
+			| { mode: "buffer", flushIntervalMs?: 1000, maxBufferedSpans?: 50_000 }
+		// Optional. Passes your own logging functions.
+		logger: { info, warn, error, debug },
+	},
+});
+```
+
+### 3. Mount the handler
+
+```ts
+import { barnacle } from "./barnacle"
+
+const handler = barnacle.createHandler({ basePath: "/api/observability" });
+
+// Mount on a catch-all route matching the route provided.
+// For example, in Next.js:
+export const GET = (request: Request) => handler.handle(request);
+export const POST = GET;
+```
+
+### 4. Initialize the worker or drain (for `queue` and `buffer` ingest modes)
+
+#### `queue` mode on long-running servers
+
+```ts
+// server.ts (or wherever your framework places code that runs once at startup)
+import { barnacle } from "./barnacle"
+
+const worker = barnacle.ingestion.startWorker({ pollIntervalMs: 500 });
+
+process.on("SIGTERM", async () => {
+	await worker.stop();
+	process.exit(0);
+});
+```
+
+#### `queue` mode on serverless cron function
+
+```ts
+// cron.ts (or wherever your framework places cron jobs)
+import { barnacle } from "./barnacle"
+
+export const cron = async () => {
+	await barnacle.ingestion.drain({ timeLimitMs: 25_000 });
+}
+```
+
+#### `buffer` mode
+
+```ts
+// server.ts (or wherever your framework places cron jobs)
+import { barnacle } from "./barnacle"
+
+process.on("SIGTERM", async () => {
+	await barnacle.ingestion.drain();
+	process.exit(0);
+});
+```
+
+### 5. Send traces
+
+Instrument your application using the Langfuse SDK, the same way you would for Langfuse Cloud. Simply set the base URL to your Barnacle mount path.
+
+Below is an example using the Vercel AI SDK. Find more examples in the [Langfuse Documentation](https://langfuse.com/docs/observability/sdk/instrumentation).
+
+```sh
+npm install ai @langfuse/client @langfuse/vercel-ai-sdk @langfuse/tracing @langfuse/otel "@opentelemetry/sdk-node@>=0.202.0 <0.300.0"
+```
+
+```sh
+# .env
+LANGFUSE_BASE_URL=https://your-app.example.com/api/observability
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+```
+
+```ts
+// instrumentation.ts
+import { registerTelemetry } from "ai";
+import { LangfuseSpanProcessor } from "@langfuse/otel";
+import { LangfuseVercelAiSdkIntegration } from "@langfuse/vercel-ai-sdk";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+
+const sdk = new NodeSDK({
+  spanProcessors: [new LangfuseSpanProcessor()],
+});
+
+sdk.start();
+
+registerTelemetry(new LangfuseVercelAiSdkIntegration());
+```
+
+### 6. Show the portal
+
+```tsx
+import { ObservabilityPortal } from "@barnacle/react";
+
+export default function ObservabilityPage() {
+	return <ObservabilityPortal baseUrl="/api/observability" />;
+}
+```
+
+#### Styling
+
+The components use Tailwind utility classes with the [shadcn/ui](https://ui.shadcn.com) theme tokens (`bg-background`, `text-muted-foreground`, `border-border`, ...), so they follow your theme and the `.dark` class.
+
+**Your app uses Tailwind v4 and shadcn:** import the theme and let Tailwind scan the package:
+
+```css
+/* globals.css */
+@import "tailwindcss";
+@import "@barnacle/react/theme.css";
+@source "../node_modules/@barnacle/react/dist";
+```
+
+**Your app does not use Tailwind:** import the precompiled stylesheet once. It includes default shadcn tokens (neutral, light and dark). Your own `--background`, `--primary`, ... variables replace them.
+
+```ts
+import "@barnacle/react/styles.css";
+```
+
+Barnacle's own tokens are in `theme-vars.css`: observation type colors (`--bn-type-span`, `--bn-type-generation`, `--bn-type-event`, `--bn-type-agent`, `--bn-type-tool`, `--bn-type-other`) and status colors (`--bn-status-error`, `--bn-status-warning`, ...). Set any of them in a `:root` or `.dark` rule to change them.
+
+## Read API
+
+Each read endpoint accepts one of these:
+
+- The key pair as `Authorization: Basic base64(publicKey:secretKey)`, the same as Langfuse Cloud. Langfuse API clients work without changes.
+- The host's better-auth session cookie. The user must pass `canAccess`.
+
+Without either, the answer is `401`. A signed-in user that `canAccess` refuses gets `403`.
+
+### Langfuse endpoints
+
+These match Langfuse's public read API.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/public/projects` | One project, `barnacle`. |
+| `GET /api/public/v2/observations` | Observations, newest first, with cursor pagination (`limit` max 1000, `cursor`, `meta.cursor`). `fields` selects field groups: `core`, `basic`, `time`, `io`, `metadata`, `model`, `usage`, `prompt`, `metrics`, `trace_context` (default `core,basic`). Filters: `name`, `userId`, `sessionId`, `type`, `traceId`, `level`, `parentObservationId`, `isRootObservation`, `environment` (repeatable), `fromStartTime`, `toStartTime`, `version`, and `filter` (a JSON array of `{ type, column, operator, value, key? }` conditions, combined with AND). A `filter` condition replaces the query parameter on the same column; a `startTime` condition replaces both `fromStartTime` and `toStartTime`. |
+| `GET /api/public/v2/metrics` | Aggregates. `query` is JSON: `{ view, dimensions, metrics, filters, timeDimension, fromTimestamp, toTimestamp, orderBy, config }`. Aggregations: `sum`, `avg`, `count`, `min`, `max`, `p50`, `p75`, `p90`, `p95`, `p99`, `histogram`. Each result row has the dimensions, `time_dimension`, and `<aggregation>_<measure>`. |
+
+Barnacle has no scores, prompts, or bookmarks. Fields for them are `null` or `false`, and `countScores` is `0`.
+
+The `observations` metrics view has the Langfuse dimensions (`environment`, `type`, `name`, `level`, `version`, `tags`, `release`, `traceName`, `traceRelease`, `traceVersion`, `providedModelName`, `promptName`, `promptVersion`, `isRootObservation`, `startTimeMonth`) and measures (`count`, `latency`, `streamingLatency`, `inputTokens`, `outputTokens`, `totalTokens`, `outputTokensPerSecond`, `tokensPerSecond`, `inputCost`, `outputCost`, `totalCost`, `timeToFirstToken`, `countScores`). Barnacle also has a `traces` view: dimensions `environment`, `name`, `release`, `version`, `level`, `tags`, `timestampMonth`; measures `count`, `latency`, `observationCount`, `inputTokens`, `outputTokens`, `totalTokens`, `totalCost`, `uniqueUsers`, `uniqueSessions`. Grouping by an id (`id`, `traceId`, `userId`, `sessionId`, `parentObservationId`) returns `400`.
+
+### Barnacle endpoints
+
+Barnacle adds endpoints on top of what Langfuse provides.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/public/v2/traces` | Trace summaries. Also takes `q` ([search syntax](#search-syntax)), `name`, `userId`, `sessionId`, `release`, `version`, `tags` (repeatable; all must match), and `orderBy` (`<field>.<asc\|desc>`; fields `timestamp`, `name`, `userId`, `sessionId`, `latency`, `totalCost`, `totalTokens`, `observationCount`). |
+| `GET /api/public/v2/traces/:id` | A trace with all its observations. |
+| `GET /api/public/v2/sessions` | Sessions. `q` matches session or user id. |
+| `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
+| `GET /api/public/v2/users` | Users. `q` matches user id. |
+
+ Lists return `{ data, meta: { page, limit, totalItems, totalPages } }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable).
+
+### Typed client
+
+```ts
+import { createBarnacleClient } from "@barnacle/core/client";
+
+const client = createBarnacleClient({ baseURL: "/api/observability", credentials: "include", throw: true });
+const page = await client("/api/public/v2/traces", { query: { q: "level:ERROR", limit: "20" } });
+```
+
+### MCP server
+
+`POST <basePath>/mcp` is a read-only MCP server (Streamable HTTP, stateless). It accepts only the key pair as `Authorization: Basic`; a session cookie gets `401`. It has one tool, `query`: `{ target, id?, params? }`. `target` is `observations`, `metrics`, `traces`, `trace`, `sessions`, `session`, or `users`. `params` holds the query parameters of that read endpoint; for `metrics` it is the metrics query object. The tool returns the endpoint's JSON.
+
+```json
+{ "mcpServers": { "barnacle": { "type": "http", "url": "https://your.app/api/observability/mcp", "headers": { "Authorization": "Basic <base64(publicKey:secretKey)>" } } } }
+```
+
+## Retention
+
+Call the service method from a scheduled job:
+
+```ts
+await barnacle.serviceMethods.deleteTracesBefore({ before: new Date(Date.now() - 30 * 86_400_000) });
+```
+
+## Notes
+
+- Costs are stored as floats (USD).
+- Trace totals (tokens, cost, observation count, latency) are updated by addition when observations arrive. A trace's level only goes up: a re-sent observation that changes from `ERROR` to `DEFAULT` does not lower it.
+- Writes for one trace lock that trace's row. In `inline` mode, an SDK that sends each span in its own request (`exportMode: "immediate"`) makes the requests of one trace wait for each other. `buffer` and `queue` mode write many requests in one batch and avoid this.
+- AI SDK agent spans (`gen_ai.operation.name` `invoke_agent` or `agent_step`) repeat the usage of their model calls. Barnacle stores them as `AGENT` observations without model, usage, or cost, so the trace does not count the tokens two times.
+- Time buckets in metrics queries use UTC. Weeks start on Monday.
+- Metrics queries run fully in the database. Percentiles are exact (linear interpolation, with `row_number()` windows), so SQLite must be 3.25 or newer. Histograms have `bins` equal-width bins from the minimum to the maximum value.
+- Trace input and output come from `langfuse.trace.input`/`output` when an SDK sends them, else from the root observation.
+
+## Packages
+
+This is a [Bun](https://bun.sh) workspace monorepo.
+
+| Package | Description |
+| --- | --- |
+| [`@barnacle/core`](https://github.com/isaacwasserman/barnacle/tree/main/packages/core) | The service (`.`), the typed client (`/client`), and the SQL migrations (`/migrations/*`). |
+| [`@barnacle/drizzle`](https://github.com/isaacwasserman/barnacle/tree/main/packages/drizzle) | The Drizzle schema (`generateBarnacleSchema`). |
+| [`@barnacle/react`](https://github.com/isaacwasserman/barnacle/tree/main/packages/react) | The React viewer (`ObservabilityPortal`) and its styles (`/styles.css`, `/theme.css`, `/theme-vars.css`). |
+| [`apps/demo`](https://github.com/isaacwasserman/barnacle/tree/main/apps/demo) | A reference host: better-auth, bun:sqlite, and the viewer. Its tests send traces with the real Langfuse SDK. |
+| [`apps/bench`](https://github.com/isaacwasserman/barnacle/tree/main/apps/bench) | Ingestion benchmark: AI SDK agents with mock models send traces through the Langfuse SDK to Barnacle on Postgres. |
+
+See [ROADMAP.md](https://github.com/isaacwasserman/barnacle/blob/main/ROADMAP.md) for planned work.
+
+## Development
+
+```sh
+bun install
+bun run dev         # build the package and run the demo at http://localhost:3000
+bun run --cwd apps/demo seed   # in a second terminal: send sample traces with the Langfuse SDK
+bun run test        # build, then run package and end-to-end tests
+bun run typecheck
+bun run lint
+bun run bench       # needs the Postgres container in apps/bench/README.md
+```
+
+The npm page shows this file. `prepack` copies it into each published package, so edit only this file.
+
+## License
+
+MIT

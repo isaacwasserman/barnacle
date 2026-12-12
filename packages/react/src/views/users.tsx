@@ -1,0 +1,130 @@
+import { Pagination, SearchBar } from "../components/controls";
+import { errorMessage, useAsync, useClient } from "../lib/api";
+import {
+	formatCost,
+	formatDateTime,
+	formatNumber,
+	formatRelative,
+} from "../lib/format";
+import { cn } from "../lib/utils";
+import { fieldQuery, useNav } from "../portal";
+import { Card } from "../ui/card";
+import { EmptyState, ErrorState, Spinner } from "../ui/feedback";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "../ui/table";
+
+const PAGE_SIZE = 50;
+
+export function UsersView() {
+	const client = useClient();
+	const { route, scope, go } = useNav();
+	const q = route.params.get("q") ?? "";
+	const offset = Number(route.params.get("offset") ?? 0) || 0;
+	const query = {
+		q: q || undefined,
+		fromTimestamp: scope.from,
+		environment: scope.env || undefined,
+		limit: String(PAGE_SIZE),
+		page: String(Math.floor(offset / PAGE_SIZE) + 1),
+	};
+	const state = useAsync(
+		() => client("/api/public/v2/users", { query }),
+		JSON.stringify(query),
+	);
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="flex items-start gap-2">
+				<SearchBar
+					value={q}
+					onSubmit={(next) => go(["users"], { q: next || null })}
+					placeholder="Search by user id"
+				/>
+				{state.loading ? <Spinner className="mt-2.5" /> : null}
+			</div>
+			{state.error ? (
+				<ErrorState
+					message={errorMessage(state.error)}
+					onRetry={state.reload}
+				/>
+			) : null}
+			<Card className="gap-0 py-0">
+				<Table>
+					<TableHeader>
+						<TableRow className="hover:bg-transparent">
+							<TableHead>User</TableHead>
+							<TableHead>First seen</TableHead>
+							<TableHead>Last seen</TableHead>
+							<TableHead className="text-right">Traces</TableHead>
+							<TableHead className="text-right">Sessions</TableHead>
+							<TableHead className="text-right">Errors</TableHead>
+							<TableHead className="text-right">Tokens</TableHead>
+							<TableHead className="text-right">Cost</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody className={cn(state.loading && "opacity-60")}>
+						{state.data?.data.map((u) => (
+							<TableRow
+								key={u.id}
+								className="cursor-pointer"
+								onClick={() => go(["traces"], { q: fieldQuery("user", u.id) })}
+							>
+								<TableCell className="max-w-64 truncate font-medium">
+									{u.id}
+								</TableCell>
+								<TableCell
+									className="whitespace-nowrap text-muted-foreground"
+									title={formatDateTime(u.firstSeen)}
+								>
+									{formatRelative(u.firstSeen)}
+								</TableCell>
+								<TableCell
+									className="whitespace-nowrap text-muted-foreground"
+									title={formatDateTime(u.lastSeen)}
+								>
+									{formatRelative(u.lastSeen)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatNumber(u.traceCount)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatNumber(u.sessionCount)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatNumber(u.errorCount)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatNumber(u.totalTokens, true)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatCost(u.totalCost)}
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+				{state.data && !state.data.data.length ? (
+					<EmptyState title="No users">
+						Set a user id on your traces (user.id) to see per-user usage.
+					</EmptyState>
+				) : null}
+			</Card>
+			{state.data ? (
+				<Pagination
+					total={state.data.meta.totalItems}
+					limit={PAGE_SIZE}
+					offset={offset}
+					onChange={(next) =>
+						go(["users"], { q: q || null, offset: next ? String(next) : null })
+					}
+				/>
+			) : null}
+		</div>
+	);
+}

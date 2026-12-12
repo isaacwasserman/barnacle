@@ -1,0 +1,86 @@
+/*
+ * Barnacle tokens. They are declared at :where(:root) with zero specificity,
+ * so a host overrides any of them with a plain :root rule.
+ */
+:where(:root) {
+	--bn-type-span: oklch(0.55 0.15 255);
+	--bn-type-generation: oklch(0.55 0.2 300);
+	--bn-type-event: oklch(0.6 0.13 160);
+	--bn-type-agent: oklch(0.58 0.14 190);
+	--bn-type-tool: oklch(0.62 0.15 60);
+	--bn-type-other: oklch(0.55 0.02 260);
+
+	--bn-status-error: oklch(0.58 0.22 27);
+	--bn-status-error-surface: oklch(0.95 0.03 27);
+	--bn-status-warning: oklch(0.65 0.15 75);
+	--bn-status-warning-surface: oklch(0.96 0.04 85);
+	--bn-status-success: oklch(0.6 0.15 150);
+}
+
+:where(.dark) {
+	--bn-type-span: oklch(0.72 0.13 255);
+	--bn-type-generation: oklch(0.74 0.15 300);
+	--bn-type-event: oklch(0.76 0.12 160);
+	--bn-type-agent: oklch(0.76 0.11 190);
+	--bn-type-tool: oklch(0.8 0.13 70);
+	--bn-type-other: oklch(0.7 0.02 260);
+
+	--bn-status-error: oklch(0.7 0.18 25);
+	--bn-status-error-surface: oklch(0.3 0.08 25);
+	--bn-status-warning: oklch(0.8 0.14 80);
+	--bn-status-warning-surface: oklch(0.32 0.06 75);
+	--bn-status-success: oklch(0.75 0.15 150);
+}
+
+/*
+ * A small reset inside the portal only. It replaces Tailwind's preflight, so the
+ * host page keeps its own base styles.
+ */
+:where(.barnacle, .barnacle *, .barnacle ::before, .barnacle ::after) {
+	box-sizing: border-box;
+	border: 0 solid var(--color-border, var(--border, currentColor));
+}
+:where(.barnacle) :where(button, input, select, textarea) {
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	margin: 0;
+}
+:where(.barnacle) :where(button) {
+	cursor: pointer;
+}
+:where(.barnacle)
+	:where(
+		h1,
+		h2,
+		h3,
+		h4,
+		p,
+		pre,
+		ul,
+		ol,
+		li,
+		table,
+		figure,
+		figcaption,
+		blockquote,
+		dl,
+		dd
+	) {
+	margin: 0;
+	padding: 0;
+	font-size: inherit;
+	font-weight: inherit;
+	list-style: none;
+}
+:where(.barnacle) :where(table) {
+	border-collapse: collapse;
+}
+:where(.barnacle) :where(a) {
+	color: inherit;
+	text-decoration: inherit;
+}
+:where(.barnacle) :where(pre, code) {
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+		monospace;
+}

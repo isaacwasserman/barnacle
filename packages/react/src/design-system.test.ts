@@ -1,0 +1,50 @@
+import { expect, test } from "bun:test";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+function walk(dir: string): string[] {
+	return readdirSync(dir).flatMap((name) => {
+		const path = join(dir, name);
+		return statSync(path).isDirectory()
+			? walk(path)
+			: /\.tsx$/.test(name)
+				? [path]
+				: [];
+	});
+}
+
+const RULES: [string, RegExp][] = [
+	[
+		"raw palette class",
+		/\b(text|bg|border|ring|fill|stroke|from|to|via)-(red|green|blue|amber|yellow|orange|purple|violet|emerald|teal|rose|indigo|sky|slate|gray|zinc|neutral|stone|cyan|lime|fuchsia|pink|white|black)(-\d{2,3})?\b/,
+	],
+	["dark: variant", /\bdark:/],
+	["hex color", /#[0-9a-fA-F]{3,8}\b/],
+];
+
+test("components use theme tokens only", () => {
+	const found: string[] = [];
+	for (const file of walk(import.meta.dir)) {
+		readFileSync(file, "utf8")
+			.split("\n")
+			.forEach((line, index) => {
+				for (const [rule, pattern] of RULES) {
+					if (pattern.test(line))
+						found.push(
+							`${rule}: ${file.slice(import.meta.dir.length + 1)}:${index + 1}`,
+						);
+				}
+			});
+	}
+	expect(found).toEqual([]);
+});
+
+test("every --bn-* token has a --color-* entry in theme.css", () => {
+	const vars = readFileSync(join(import.meta.dir, "theme-vars.css"), "utf8");
+	const theme = readFileSync(join(import.meta.dir, "theme.css"), "utf8");
+	const tokens = [
+		...new Set([...vars.matchAll(/--bn-([a-z-]+):/g)].map((m) => m[1])),
+	];
+	const missing = tokens.filter((t) => !theme.includes(`var(--bn-${t})`));
+	expect(missing).toEqual([]);
+});
