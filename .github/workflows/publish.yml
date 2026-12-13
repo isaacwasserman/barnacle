@@ -6,6 +6,9 @@ on:
 
 jobs:
   canary:
+    needs: release
+    # A release commit already publishes its versions, so it needs no canary.
+    if: needs.release.outputs.published != 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: canary-release
@@ -42,6 +45,8 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.changesets.outputs.published }}
     concurrency:
       group: release
       cancel-in-progress: false
