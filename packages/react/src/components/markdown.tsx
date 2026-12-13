@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AliasText } from "./alias.js";
 
 type Block =
 	| { kind: "code"; text: string }
@@ -67,17 +68,18 @@ function inline(text: string): ReactNode[] {
 			return (
 				// biome-ignore lint/suspicious/noArrayIndexKey: pieces have no stable id
 				<code key={i} className="bg-sunk px-1 font-mono text-[13px]">
-					{piece.slice(1, -1)}
+					<AliasText text={piece.slice(1, -1)} />
 				</code>
 			);
 		if (piece.length > 4 && piece.startsWith("**"))
 			return (
 				// biome-ignore lint/suspicious/noArrayIndexKey: pieces have no stable id
 				<strong key={i} className="font-semibold">
-					{piece.slice(2, -2)}
+					<AliasText text={piece.slice(2, -2)} />
 				</strong>
 			);
-		return piece;
+		// biome-ignore lint/suspicious/noArrayIndexKey: pieces have no stable id
+		return <AliasText key={i} text={piece} />;
 	});
 }
 

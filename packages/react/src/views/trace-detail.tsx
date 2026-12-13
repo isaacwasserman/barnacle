@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { AliasProvider, AliasText } from "../components/alias.js";
 import { LevelMark, Tags, levelTone, typeLabel } from "../components/badges.js";
 import { Glyph } from "../components/glyph.js";
 import { IoView } from "../components/io-view.js";
@@ -238,7 +239,7 @@ function Waterfall({
 						onClick={() => onSelect(ROOT)}
 						className="truncate text-left font-medium hover:text-volume"
 					>
-						{trace.name ?? "Trace"}
+						{trace.name ? <AliasText text={trace.name} /> : "Trace"}
 					</button>
 					<span className="hidden self-center text-[13px] text-dim md:block">
 						Trace
@@ -495,7 +496,7 @@ function TracePanel({ trace }: { trace: TraceDetail }) {
 		<div className="flex flex-col">
 			<div className="flex items-baseline gap-3 border-b border-line pb-3">
 				<h3 className="text-[22px] font-semibold break-all">
-					{trace.name ?? "Trace"}
+					{trace.name ? <AliasText text={trace.name} /> : "Trace"}
 				</h3>
 				<span className="text-[13px] text-dim">Trace input and output</span>
 			</div>
@@ -565,114 +566,120 @@ export function TraceDetailView({ id }: { id: string }) {
 	const ttft = traceTtft(trace);
 
 	return (
-		<div className="flex flex-1 flex-col">
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-				{back}
-				<h1 className="text-[28px] leading-tight font-semibold break-all">
-					{trace.name ?? "Trace"}
-				</h1>
-				<LevelMark level={trace.level} />
-			</div>
-			<section className="mt-3 flex flex-col border-y-2 border-line lg:flex-row">
-				<div className="grid grid-cols-2 gap-x-6 sm:flex sm:gap-x-0">
-					<Stat label="Duration">{formatDuration(trace.latencyMs)}</Stat>
-					{ttft !== null ? (
-						<Stat label="TTFT">{formatDuration(ttft)}</Stat>
-					) : null}
-					<Stat label="Cost">
-						<span className="text-cost">{formatCost(trace.totalCost)}</span>
-					</Stat>
-					<Stat label="Tokens">
-						{formatNumber(trace.inputTokens)}
-						<span className="mx-1.5 text-sm font-normal text-dim">in</span>
-						{formatNumber(trace.outputTokens)}
-						<span className="ml-1.5 text-sm font-normal text-dim">out</span>
-					</Stat>
+		<AliasProvider aliases={trace.aliases}>
+			<div className="flex flex-1 flex-col">
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+					{back}
+					<h1 className="text-[28px] leading-tight font-semibold break-all">
+						{trace.name ? <AliasText text={trace.name} /> : "Trace"}
+					</h1>
+					<LevelMark level={trace.level} />
 				</div>
-				<div className="grid min-w-0 flex-1 grid-cols-2 content-center gap-x-6 gap-y-2 border-t border-line py-3 md:grid-cols-4 lg:grid-cols-2 lg:border-t-0 lg:pl-7 xl:grid-cols-4">
-					<Fact label="Start">{formatDateTime(trace.timestamp)}</Fact>
-					<Fact label="Environment">{trace.environment}</Fact>
-					<Fact label="User">
-						{trace.userId ? (
-							<button
-								type="button"
-								className="text-volume hover:underline"
-								onClick={() =>
-									go(["traces"], {
-										q: fieldQuery("user", trace.userId as string),
-									})
-								}
-							>
-								{trace.userId}
-							</button>
-						) : (
-							"–"
-						)}
-					</Fact>
-					<Fact label="Session">
-						{trace.sessionId ? (
-							<button
-								type="button"
-								className="text-volume hover:underline"
-								onClick={() => go(["sessions", trace.sessionId as string])}
-							>
-								{trace.sessionId}
-							</button>
-						) : (
-							"–"
-						)}
-					</Fact>
-					<Fact label="Trace id">
-						<span className="font-mono text-[13px]">{trace.id}</span>
-					</Fact>
-					{trace.release ? <Fact label="Release">{trace.release}</Fact> : null}
-					{trace.version ? <Fact label="Version">{trace.version}</Fact> : null}
-					{trace.tags.length ? (
-						<Fact label="Tags">
-							<Tags
-								tags={trace.tags}
-								onSelect={(tag) =>
-									go(["traces"], { q: fieldQuery("tag", tag) })
-								}
-							/>
+				<section className="mt-3 flex flex-col border-y-2 border-line lg:flex-row">
+					<div className="grid grid-cols-2 gap-x-6 sm:flex sm:gap-x-0">
+						<Stat label="Duration">{formatDuration(trace.latencyMs)}</Stat>
+						{ttft !== null ? (
+							<Stat label="TTFT">{formatDuration(ttft)}</Stat>
+						) : null}
+						<Stat label="Cost">
+							<span className="text-cost">{formatCost(trace.totalCost)}</span>
+						</Stat>
+						<Stat label="Tokens">
+							{formatNumber(trace.inputTokens)}
+							<span className="mx-1.5 text-sm font-normal text-dim">in</span>
+							{formatNumber(trace.outputTokens)}
+							<span className="ml-1.5 text-sm font-normal text-dim">out</span>
+						</Stat>
+					</div>
+					<div className="grid min-w-0 flex-1 grid-cols-2 content-center gap-x-6 gap-y-2 border-t border-line py-3 md:grid-cols-4 lg:grid-cols-2 lg:border-t-0 lg:pl-7 xl:grid-cols-4">
+						<Fact label="Start">{formatDateTime(trace.timestamp)}</Fact>
+						<Fact label="Environment">{trace.environment}</Fact>
+						<Fact label="User">
+							{trace.userId ? (
+								<button
+									type="button"
+									className="text-volume hover:underline"
+									onClick={() =>
+										go(["traces"], {
+											q: fieldQuery("user", trace.userId as string),
+										})
+									}
+								>
+									<AliasText text={trace.userId} />
+								</button>
+							) : (
+								"–"
+							)}
 						</Fact>
-					) : null}
-				</div>
-			</section>
-			<div
-				ref={split}
-				className="grid flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_16px_var(--inspector-width)]"
-				style={
-					{
-						"--inspector-width": `max(320px, min(${panel.width}px, calc(100% - 576px)))`,
-					} as CSSProperties
-				}
-			>
-				<div className="overflow-x-auto px-0.5 pt-4 xl:max-h-screen xl:overflow-y-auto xl:pr-3">
-					<Waterfall
-						trace={trace}
-						selected={observation ? observation.id : ROOT}
-						onSelect={select}
+						<Fact label="Session">
+							{trace.sessionId ? (
+								<button
+									type="button"
+									className="text-volume hover:underline"
+									onClick={() => go(["sessions", trace.sessionId as string])}
+								>
+									<AliasText text={trace.sessionId} />
+								</button>
+							) : (
+								"–"
+							)}
+						</Fact>
+						<Fact label="Trace id">
+							<span className="font-mono text-[13px]">{trace.id}</span>
+						</Fact>
+						{trace.release ? (
+							<Fact label="Release">{trace.release}</Fact>
+						) : null}
+						{trace.version ? (
+							<Fact label="Version">{trace.version}</Fact>
+						) : null}
+						{trace.tags.length ? (
+							<Fact label="Tags">
+								<Tags
+									tags={trace.tags}
+									onSelect={(tag) =>
+										go(["traces"], { q: fieldQuery("tag", tag) })
+									}
+								/>
+							</Fact>
+						) : null}
+					</div>
+				</section>
+				<div
+					ref={split}
+					className="grid flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_16px_var(--inspector-width)]"
+					style={
+						{
+							"--inspector-width": `max(320px, min(${panel.width}px, calc(100% - 576px)))`,
+						} as CSSProperties
+					}
+				>
+					<div className="overflow-x-auto px-0.5 pt-4 xl:max-h-screen xl:overflow-y-auto xl:pr-3">
+						<Waterfall
+							trace={trace}
+							selected={observation ? observation.id : ROOT}
+							onSelect={select}
+						/>
+					</div>
+					<ResizeHandle
+						container={split}
+						width={panel.width}
+						min={320}
+						minRest={560}
+						onChange={panel.setWidth}
+						onCommit={panel.commit}
+						onReset={panel.reset}
+						label="Resize the details panel"
 					/>
-				</div>
-				<ResizeHandle
-					container={split}
-					width={panel.width}
-					min={320}
-					minRest={560}
-					onChange={panel.setWidth}
-					onCommit={panel.commit}
-					onReset={panel.reset}
-					label="Resize the details panel"
-				/>
-				<div className="min-w-0 pt-5 xl:max-h-screen xl:overflow-y-auto xl:pl-4">
-					{observation ? (
-						<ObservationPanel observation={observation} />
-					) : (
-						<TracePanel trace={trace} />
-					)}
+					<div className="min-w-0 pt-5 xl:max-h-screen xl:overflow-y-auto xl:pl-4">
+						{observation ? (
+							<ObservationPanel observation={observation} />
+						) : (
+							<TracePanel trace={trace} />
+						)}
+					</div>
 				</div>
 			</div>
-		</div>
+		</AliasProvider>
 	);
 }

@@ -72,3 +72,13 @@ CREATE TABLE IF NOT EXISTS barnacle_ingest_queue (
 );
 
 CREATE INDEX IF NOT EXISTS barnacle_ingest_queue_created_at_idx ON barnacle_ingest_queue (created_at);
+
+CREATE TABLE IF NOT EXISTS barnacle_aliases (
+  id TEXT PRIMARY KEY NOT NULL,
+  target TEXT NOT NULL,
+  alias TEXT NOT NULL,
+  url TEXT,
+  metadata TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS barnacle_aliases_target_unique ON barnacle_aliases (target);

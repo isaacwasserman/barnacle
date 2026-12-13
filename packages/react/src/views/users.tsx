@@ -1,3 +1,4 @@
+import { AliasProvider, AliasText } from "../components/alias.js";
 import { Pagination, RangeSelect, SearchBar } from "../components/controls.js";
 import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
@@ -38,98 +39,105 @@ export function UsersView() {
 	);
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-				<SearchBar
-					value={q}
-					onSubmit={(next) => go(["users"], { q: next || null })}
-					placeholder="Search by user id"
-				/>
-				<div className="flex h-9 items-center gap-3">
-					<RangeSelect
-						value={scope.range}
-						onChange={(range) => setScope({ range })}
+		<AliasProvider aliases={state.data?.aliases}>
+			<div className="flex flex-col gap-4">
+				<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+					<SearchBar
+						value={q}
+						onSubmit={(next) => go(["users"], { q: next || null })}
+						placeholder="Search by user id"
 					/>
-					{state.loading ? <Spinner /> : null}
+					<div className="flex h-9 items-center gap-3">
+						<RangeSelect
+							value={scope.range}
+							onChange={(range) => setScope({ range })}
+						/>
+						{state.loading ? <Spinner /> : null}
+					</div>
 				</div>
-			</div>
-			{state.error ? (
-				<ErrorState
-					message={errorMessage(state.error)}
-					onRetry={state.reload}
-				/>
-			) : null}
-			<div>
-				<Table>
-					<TableHeader>
-						<TableRow className="hover:bg-transparent">
-							<TableHead>User</TableHead>
-							<TableHead>First seen</TableHead>
-							<TableHead>Last seen</TableHead>
-							<TableHead className="text-right">Traces</TableHead>
-							<TableHead className="text-right">Sessions</TableHead>
-							<TableHead className="text-right">Errors</TableHead>
-							<TableHead className="text-right">Tokens</TableHead>
-							<TableHead className="text-right">Cost</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody className={cn(state.loading && "opacity-60")}>
-						{state.data?.data.map((u) => (
-							<TableRow
-								key={u.id}
-								className="cursor-pointer"
-								onClick={() => go(["traces"], { q: fieldQuery("user", u.id) })}
-							>
-								<TableCell className="max-w-64 truncate font-medium">
-									{u.id}
-								</TableCell>
-								<TableCell
-									className="whitespace-nowrap text-ink-soft"
-									title={formatDateTime(u.firstSeen)}
-								>
-									{formatRelative(u.firstSeen)}
-								</TableCell>
-								<TableCell
-									className="whitespace-nowrap text-ink-soft"
-									title={formatDateTime(u.lastSeen)}
-								>
-									{formatRelative(u.lastSeen)}
-								</TableCell>
-								<TableCell className="text-right">
-									{formatNumber(u.traceCount)}
-								</TableCell>
-								<TableCell className="text-right">
-									{formatNumber(u.sessionCount)}
-								</TableCell>
-								<TableCell className="text-right">
-									{formatNumber(u.errorCount)}
-								</TableCell>
-								<TableCell className="text-right">
-									{formatNumber(u.totalTokens, true)}
-								</TableCell>
-								<TableCell className="text-right">
-									{formatCost(u.totalCost)}
-								</TableCell>
+				{state.error ? (
+					<ErrorState
+						message={errorMessage(state.error)}
+						onRetry={state.reload}
+					/>
+				) : null}
+				<div>
+					<Table>
+						<TableHeader>
+							<TableRow className="hover:bg-transparent">
+								<TableHead>User</TableHead>
+								<TableHead>First seen</TableHead>
+								<TableHead>Last seen</TableHead>
+								<TableHead className="text-right">Traces</TableHead>
+								<TableHead className="text-right">Sessions</TableHead>
+								<TableHead className="text-right">Errors</TableHead>
+								<TableHead className="text-right">Tokens</TableHead>
+								<TableHead className="text-right">Cost</TableHead>
 							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-				{state.data && !state.data.data.length ? (
-					<EmptyState title="No users">
-						Set a user id on your traces (user.id) to see per-user usage.
-					</EmptyState>
+						</TableHeader>
+						<TableBody className={cn(state.loading && "opacity-60")}>
+							{state.data?.data.map((u) => (
+								<TableRow
+									key={u.id}
+									className="cursor-pointer"
+									onClick={() =>
+										go(["traces"], { q: fieldQuery("user", u.id) })
+									}
+								>
+									<TableCell className="max-w-64 truncate font-medium">
+										<AliasText text={u.id} />
+									</TableCell>
+									<TableCell
+										className="whitespace-nowrap text-ink-soft"
+										title={formatDateTime(u.firstSeen)}
+									>
+										{formatRelative(u.firstSeen)}
+									</TableCell>
+									<TableCell
+										className="whitespace-nowrap text-ink-soft"
+										title={formatDateTime(u.lastSeen)}
+									>
+										{formatRelative(u.lastSeen)}
+									</TableCell>
+									<TableCell className="text-right">
+										{formatNumber(u.traceCount)}
+									</TableCell>
+									<TableCell className="text-right">
+										{formatNumber(u.sessionCount)}
+									</TableCell>
+									<TableCell className="text-right">
+										{formatNumber(u.errorCount)}
+									</TableCell>
+									<TableCell className="text-right">
+										{formatNumber(u.totalTokens, true)}
+									</TableCell>
+									<TableCell className="text-right">
+										{formatCost(u.totalCost)}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+					{state.data && !state.data.data.length ? (
+						<EmptyState title="No users">
+							Set a user id on your traces (user.id) to see per-user usage.
+						</EmptyState>
+					) : null}
+				</div>
+				{state.data ? (
+					<Pagination
+						total={state.data.meta.totalItems}
+						limit={PAGE_SIZE}
+						offset={offset}
+						onChange={(next) =>
+							go(["users"], {
+								q: q || null,
+								offset: next ? String(next) : null,
+							})
+						}
+					/>
 				) : null}
 			</div>
-			{state.data ? (
-				<Pagination
-					total={state.data.meta.totalItems}
-					limit={PAGE_SIZE}
-					offset={offset}
-					onChange={(next) =>
-						go(["users"], { q: q || null, offset: next ? String(next) : null })
-					}
-				/>
-			) : null}
-		</div>
+		</AliasProvider>
 	);
 }

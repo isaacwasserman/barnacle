@@ -73,3 +73,12 @@ CREATE TABLE IF NOT EXISTS `barnacle_ingest_queue` (
   `spans` json NOT NULL,
   INDEX `barnacle_ingest_queue_created_at_idx` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `barnacle_aliases` (
+  `id` varchar(255) PRIMARY KEY NOT NULL,
+  `target` varchar(255) NOT NULL,
+  `alias` text NOT NULL,
+  `url` text,
+  `metadata` json,
+  UNIQUE INDEX `barnacle_aliases_target_unique` (`target`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

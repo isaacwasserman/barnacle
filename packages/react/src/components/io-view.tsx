@@ -8,6 +8,7 @@ import {
 import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { SegmentedTabs } from "../ui/tabs.js";
+import { AliasText } from "./alias.js";
 import { Glyph } from "./glyph.js";
 import { JsonView } from "./json-view.js";
 import { Markdown } from "./markdown.js";
@@ -40,7 +41,9 @@ function ToolCall({
 						<span key={key}>
 							{i > 0 ? <span className="text-dim">, </span> : null}
 							<span className="text-dim">{key}: </span>
-							<span className="text-ink-soft">{preview(value)}</span>
+							<span className="text-ink-soft">
+								<AliasText text={preview(value)} />
+							</span>
 						</span>
 					))
 				) : call.args === undefined || call.args === null ? null : (
@@ -85,7 +88,11 @@ function ToolResult({
 						error ? "text-error" : "text-ink-soft",
 					)}
 				>
-					{value === undefined || value === "" ? "No result" : String(value)}
+					{value === undefined || value === "" ? (
+						"No result"
+					) : (
+						<AliasText text={String(value)} />
+					)}
 				</div>
 			)}
 		</div>

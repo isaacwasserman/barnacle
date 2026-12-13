@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { cn } from "../lib/utils.js";
+import { AliasText } from "./alias.js";
 import { Glyph } from "./glyph.js";
 
 function Primitive({ value }: { value: unknown }) {
@@ -7,7 +8,7 @@ function Primitive({ value }: { value: unknown }) {
 	if (typeof value === "string")
 		return (
 			<span className="break-all whitespace-pre-wrap text-ink-soft">
-				"{value}"
+				"<AliasText text={value} />"
 			</span>
 		);
 	if (typeof value === "number")

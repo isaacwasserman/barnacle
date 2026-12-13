@@ -25,6 +25,7 @@ export type {
 	TraceSummary,
 	UserSummary,
 } from "./dto.js";
+export type { Alias } from "./aliases.js";
 export type { Condition } from "./conditions.js";
 export type { MetricsQuery, MetricsRow } from "./metrics.js";
 export { TRACE_SEARCH_FIELDS } from "./search-fields.js";
