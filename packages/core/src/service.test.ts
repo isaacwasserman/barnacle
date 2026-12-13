@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { MAX_ALIASES_PER_DETAIL } from "./aliases.js";
+import {
+	MAX_ALIASES_PER_DETAIL,
+	MAX_TARGET_LENGTH,
+	aliasCandidates,
+} from "./aliases.js";
 import { barnacleSchema } from "./schema.js";
 import {
 	KEYS,
@@ -711,6 +715,12 @@ describe("aliases", () => {
 		await expect(
 			service.registerAlias({ target: "", alias: "nobody" }),
 		).rejects.toThrow();
+		await expect(
+			service.registerAlias({
+				target: "x".repeat(MAX_TARGET_LENGTH + 1),
+				alias: "too long",
+			}),
+		).rejects.toThrow();
 	});
 
 	test("lists return the aliases of their ids", async () => {
@@ -774,6 +784,15 @@ describe("aliases", () => {
 		expect(body.aliases).toHaveLength(MAX_ALIASES_PER_DETAIL);
 		expect(body.aliases[0].target).toHaveLength(9);
 		expect(body.aliases.at(-1).target).toHaveLength(7);
+	});
+
+	test("alias candidates skip tokens longer than a target can be", () => {
+		const long = "a".repeat(MAX_TARGET_LENGTH + 1);
+		const candidates = aliasCandidates({ input: `${long} id-1`, [long]: 1 });
+		expect(candidates.has("id-1")).toBe(true);
+		expect([...candidates].some((c) => c.length > MAX_TARGET_LENGTH)).toBe(
+			false,
+		);
 	});
 
 	test("a target matches a whole token, not part of one", async () => {

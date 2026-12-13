@@ -3,6 +3,9 @@ import { incoming } from "./ingest.js";
 import { type Dialect, readJsonRecord, writeJson } from "./sql.js";
 import type { DBTables, Db, SvcCtx } from "./types.js";
 
+/** The longest target: the width of the `target` column in MySQL. */
+export const MAX_TARGET_LENGTH = 255;
+
 export const aliasSchema = z.object({
 	id: z.string(),
 	target: z.string(),
@@ -15,7 +18,7 @@ export const aliasSchema = z.object({
 export type Alias = z.infer<typeof aliasSchema>;
 
 export const aliasInputSchema = z.object({
-	target: z.string().min(1),
+	target: z.string().min(1).max(MAX_TARGET_LENGTH),
 	alias: z.string().min(1),
 	url: z.string().nullish(),
 	metadata: z.record(z.string(), z.unknown()).nullish(),
@@ -83,8 +86,7 @@ export async function aliasesOf(
 
 export const MAX_ALIASES_PER_DETAIL = 100;
 
-const IN_CHUNK = 500;
-const MAX_TARGET_LENGTH = 255;
+const IN_CHUNK = 2000;
 const SEPARATORS = /[^\p{L}\p{N}_.@-]+/u;
 const EDGE_PUNCTUATION = /^[_.@-]+|[_.@-]+$/g;
 
@@ -98,7 +100,7 @@ export function aliasCandidates(value: unknown): Set<string> {
 	const addText = (text: string) => {
 		if (text.length <= MAX_TARGET_LENGTH) found.add(text);
 		for (const token of text.split(SEPARATORS)) {
-			if (!token) continue;
+			if (!token || token.length > MAX_TARGET_LENGTH) continue;
 			found.add(token);
 			found.add(token.replace(EDGE_PUNCTUATION, ""));
 		}
@@ -127,20 +129,16 @@ export async function aliasesIn(
 	value: unknown,
 ): Promise<Alias[]> {
 	const candidates = [...aliasCandidates(value)];
-	const chunks: string[][] = [];
+	const rows: AliasRow[] = [];
+	// One chunk at a time, so a large trace holds one connection, not the pool.
 	for (let i = 0; i < candidates.length; i += IN_CHUNK)
-		chunks.push(candidates.slice(i, i + IN_CHUNK));
-	const rows = (
-		await Promise.all(
-			chunks.map((chunk) =>
-				db
-					.selectFrom("aliases")
-					.selectAll()
-					.where("target", "in", chunk)
-					.execute(),
-			),
-		)
-	).flat();
+		rows.push(
+			...(await db
+				.selectFrom("aliases")
+				.selectAll()
+				.where("target", "in", candidates.slice(i, i + IN_CHUNK))
+				.execute()),
+		);
 	return rows
 		.sort(
 			(a, b) =>
