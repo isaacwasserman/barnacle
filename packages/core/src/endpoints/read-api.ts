@@ -6,7 +6,7 @@ import {
 	sql,
 } from "kysely";
 import { z } from "zod";
-import { aliasSchema, aliasesInTraces, aliasesOf } from "../aliases.js";
+import { aliasSchema, aliasesIn, aliasesOf } from "../aliases.js";
 import { headersOf, requireReader } from "../auth.js";
 import { bad } from "../conditions.js";
 import {
@@ -375,17 +375,15 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				.executeTakeFirst();
 			if (!trace)
 				throw new APIError("NOT_FOUND", { message: "Trace not found" });
-			const [observations, aliases] = await Promise.all([
-				db
-					.selectFrom("observations")
-					.selectAll()
-					.where("traceId", "=", id)
-					.orderBy("startTime", "asc")
-					.orderBy("id")
-					.execute(),
-				aliasesInTraces(db, dialect, [id]),
-			]);
-			return toTraceDetail(dialect, trace, observations, aliases);
+			const observations = await db
+				.selectFrom("observations")
+				.selectAll()
+				.where("traceId", "=", id)
+				.orderBy("startTime", "asc")
+				.orderBy("id")
+				.execute();
+			const detail = toTraceDetail(dialect, trace, observations, []);
+			return { ...detail, aliases: await aliasesIn(db, dialect, detail) };
 		},
 	);
 
@@ -520,11 +518,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				totalCost: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
 				errorCount: traces.filter((t) => t.level === "ERROR").length,
 				traces,
-				aliases: await aliasesInTraces(
-					db,
-					dialect,
-					traces.map((t) => t.id),
-				),
+				aliases: await aliasesIn(db, dialect, traces),
 			};
 		},
 	);

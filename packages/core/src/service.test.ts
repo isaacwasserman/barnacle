@@ -744,24 +744,48 @@ describe("aliases", () => {
 		const session = await read(handler, "/api/public/v2/sessions/session-1");
 		expect(session.body.aliases.map((a: any) => a.alias).sort()).toEqual([
 			"Bob",
-			"Forgot",
 			"Secret",
 		]);
 	});
 
 	test("a detail returns at most MAX_ALIASES_PER_DETAIL aliases, longest first", async () => {
-		const { service, handler } = await seeded();
-		const text = "How do I reset my password?";
-		const targets = new Set<string>();
-		for (let start = 0; start < text.length; start++)
-			for (let end = start + 2; end <= text.length; end++)
-				targets.add(text.slice(start, end));
-		expect(targets.size).toBeGreaterThan(MAX_ALIASES_PER_DETAIL);
-		for (const target of targets)
+		const { service, handler } = createTestService();
+		const ids = Array.from(
+			{ length: MAX_ALIASES_PER_DETAIL + 50 },
+			(_, i) => `id-${String(i).padStart(i % 2 ? 4 : 6, "0")}`,
+		);
+		const res = await ingest(
+			handler,
+			exportRequest([
+				span({
+					traceId: T1,
+					spanId: "1000000000000001",
+					name: "many-ids",
+					startMs: 0,
+					endMs: 10,
+					attributes: { "langfuse.trace.input": JSON.stringify(ids.join(" ")) },
+				}),
+			]),
+		);
+		expect(res.status).toBe(200);
+		for (const target of ids)
 			await service.registerAlias({ target, alias: target.toUpperCase() });
 		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
 		expect(body.aliases).toHaveLength(MAX_ALIASES_PER_DETAIL);
-		expect(body.aliases[0].target).toBe(text);
+		expect(body.aliases[0].target).toHaveLength(9);
+		expect(body.aliases.at(-1).target).toHaveLength(7);
+	});
+
+	test("a target matches a whole token, not part of one", async () => {
+		const { service, handler } = await seeded();
+		await service.registerAlias({ target: "user", alias: "Part" });
+		await service.registerAlias({ target: "password?", alias: "Edge" });
+		await service.registerAlias({
+			target: "How do I reset my password?",
+			alias: "Whole",
+		});
+		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body.aliases.map((a: any) => a.alias)).toEqual(["Whole"]);
 	});
 });
 
