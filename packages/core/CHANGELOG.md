@@ -1,5 +1,16 @@
 # @barnacle/core
 
+## 0.3.0
+
+### Minor Changes
+
+- 5cbb7f8: Add aliases. `barnacle.registerAlias({ target, alias, url?, metadata? })` stores a readable name for an id in the new `barnacle_aliases` table. Read API responses return the aliases that match their data, and the portal shows each alias with its target, its metadata on hover, and its URL on click.
+
+### Patch Changes
+
+- 0bd535d: Read more OpenTelemetry GenAI attributes from the Vercel AI SDK: `gen_ai.system_instructions` becomes a system message at the start of the input, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` become the input and output of tool observations, and `gen_ai.client.operation.time_to_first_chunk` sets the time to first token.
+- 9e8a6ca: Find the aliases of a trace or session with one indexed lookup of its tokens, not a text scan for each alias. A detail page now takes milliseconds with any number of aliases. A target must be a whole token (letters, digits, `_.@-`) or a whole string value, and at most 255 characters. Blobs (strings of 1 KB or more with no whitespace) and text after the first 64 KB of a string are not searched.
+
 ## 0.2.1
 
 ### Patch Changes

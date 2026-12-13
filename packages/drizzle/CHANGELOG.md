@@ -1,5 +1,14 @@
 # @barnacle/drizzle
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [0bd535d]
+- Updated dependencies [9e8a6ca]
+- Updated dependencies [5cbb7f8]
+  - @barnacle/core@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes
