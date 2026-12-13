@@ -76,6 +76,8 @@ jobs:
         run: bun run test
 
   changeset-check:
+    # The Changesets release PR consumes the changesets, so it has none by design.
+    if: github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
