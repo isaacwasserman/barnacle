@@ -1,5 +1,11 @@
 # @barnacle/core
 
+## 0.2.1
+
+### Patch Changes
+
+- 13131d6: Release all `@barnacle/*` packages with the same version.
+
 ## 0.2.0
 
 ### Minor Changes
