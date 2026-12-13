@@ -1,6 +1,6 @@
 <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner.jpg" alt="Barnacle">
 
-# barnacle
+# Barnacle
 
 **Embedded LLM observability for TypeScript apps. Langfuse-compatible.**
 
