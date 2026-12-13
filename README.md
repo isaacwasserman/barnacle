@@ -23,7 +23,7 @@ npm install @barnacle/react     # optional: React viewer
 
 ### 1. Create the tables
 
-Barnacle uses three tables: `barnacle_traces`, `barnacle_observations`, and `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)).
+Barnacle uses four tables: `barnacle_traces`, `barnacle_observations`, `barnacle_aliases` (see [Aliases](#aliases)), and `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)).
 
 #### With Drizzle
 
@@ -34,7 +34,7 @@ If you're using Drizzle, just add our schema generator to your existing `schema.
 import * as pg from "drizzle-orm/pg-core";
 import { generateBarnacleSchema } from "@barnacle/drizzle";
 
-export const { barnacleTraces, barnacleObservations, barnacleIngestQueue } =
+export const { barnacleTraces, barnacleObservations, barnacleIngestQueue, barnacleAliases } =
   generateBarnacleSchema("pg", pg);
 ```
 
@@ -273,7 +273,7 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
 
-Lists return `{ data, meta: { page, limit, totalItems, totalPages } }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable).
+Lists return `{ data, meta: { page, limit, totalItems, totalPages }, aliases }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable). A list's `aliases` are the [aliases](#aliases) whose target is an id in `data` (trace id and name, user id, session id). `GET /traces/:id` and `GET /sessions/:id` also return `aliases`: those whose target is in any text of their traces or observations, inputs and outputs included. They return at most 100, longest target first.
 
 ### Typed client
 
@@ -291,6 +291,21 @@ const page = await client("/api/public/v2/traces", { query: { q: "level:ERROR", 
 ```json
 { "mcpServers": { "barnacle": { "type": "http", "url": "https://your.app/api/observability/mcp", "headers": { "Authorization": "Basic <base64(publicKey:secretKey)>" } } } }
 ```
+
+## Aliases
+
+Trace data identifies users, sessions, and other records by id. Give an id a readable name with `registerAlias`:
+
+```ts
+await barnacle.registerAlias({
+  target: "8f14e45f-ea8e-4b2d-9c1a-3b5e1f0a2d7c", // the text to replace
+  alias: "Ada Lovelace",
+  url: "https://admin.acme.com/users/8f14e45f", // optional
+  metadata: { plan: "pro", email: "ada@acme.com" }, // optional
+});
+```
+
+A second call with the same `target` replaces its alias, URL, and metadata. The portal shows `Ada Lovelace (8f14e45f-…)` wherever the target appears: ids, inputs, outputs, and metadata. The alias is underlined. Hover shows `metadata`, and a click opens `url` in a new tab.
 
 ## Retention
 

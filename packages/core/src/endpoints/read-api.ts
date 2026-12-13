@@ -6,6 +6,7 @@ import {
 	sql,
 } from "kysely";
 import { z } from "zod";
+import { aliasSchema, aliasesInTraces, aliasesOf } from "../aliases.js";
 import { headersOf, requireReader } from "../auth.js";
 import { bad } from "../conditions.js";
 import {
@@ -56,7 +57,11 @@ const pageMetaSchema = z.object({
 });
 
 const pagedSchema = <T extends z.ZodType>(item: T) =>
-	z.object({ data: z.array(item), meta: pageMetaSchema });
+	z.object({
+		data: z.array(item),
+		meta: pageMetaSchema,
+		aliases: z.array(aliasSchema),
+	});
 
 function iso(value: string | undefined, field: string): string | null {
 	if (!value) return null;
@@ -340,6 +345,11 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 			return {
 				data: rows.map((row) => toTraceSummary(dialect, row)),
 				meta: metaOf(page, limit, num(countRow?.count)),
+				aliases: await aliasesOf(
+					db,
+					dialect,
+					rows.flatMap((r) => [r.id, r.name, r.userId, r.sessionId]),
+				),
 			};
 		},
 	);
@@ -365,14 +375,17 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				.executeTakeFirst();
 			if (!trace)
 				throw new APIError("NOT_FOUND", { message: "Trace not found" });
-			const observations = await db
-				.selectFrom("observations")
-				.selectAll()
-				.where("traceId", "=", id)
-				.orderBy("startTime", "asc")
-				.orderBy("id")
-				.execute();
-			return toTraceDetail(dialect, trace, observations);
+			const [observations, aliases] = await Promise.all([
+				db
+					.selectFrom("observations")
+					.selectAll()
+					.where("traceId", "=", id)
+					.orderBy("startTime", "asc")
+					.orderBy("id")
+					.execute(),
+				aliasesInTraces(db, dialect, [id]),
+			]);
+			return toTraceDetail(dialect, trace, observations, aliases);
 		},
 	);
 
@@ -437,6 +450,10 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				db,
 				rows.map((r) => r.sessionId as string),
 			);
+			const aliases = await aliasesOf(db, dialect, [
+				...rows.map((r) => r.sessionId),
+				...[...users.values()].flat(),
+			]);
 			return {
 				data: rows.map((r) => ({
 					id: r.sessionId as string,
@@ -453,6 +470,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 					errorCount: num(r.errorCount),
 				})),
 				meta: metaOf(page, limit, num(countRow?.count)),
+				aliases,
 			};
 		},
 	);
@@ -502,6 +520,11 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				totalCost: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
 				errorCount: traces.filter((t) => t.level === "ERROR").length,
 				traces,
+				aliases: await aliasesInTraces(
+					db,
+					dialect,
+					traces.map((t) => t.id),
+				),
 			};
 		},
 	);
@@ -569,6 +592,11 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 					errorCount: num(r.errorCount),
 				})),
 				meta: metaOf(page, limit, num(countRow?.count)),
+				aliases: await aliasesOf(
+					db,
+					dialect,
+					rows.map((r) => r.userId),
+				),
 			};
 		},
 	);

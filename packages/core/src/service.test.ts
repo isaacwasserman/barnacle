@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { MAX_ALIASES_PER_DETAIL } from "./aliases.js";
 import { barnacleSchema } from "./schema.js";
 import {
 	KEYS,
@@ -668,14 +669,100 @@ test("the SQL migrations have the schema's indexes", () => {
 	);
 	for (const ddl of [SQLITE_DDL, postgres]) {
 		const declared = Object.values(barnacleSchema.tables).flatMap((table) =>
-			(table.indexes ?? []).map(({ columns }) => {
-				const cols = columns.map(snake);
-				return `CREATE INDEX IF NOT EXISTS barnacle_${table.name}_${cols.join("_")}_idx ON barnacle_${table.name} (${cols.join(", ")});`;
-			}),
+			(table.indexes ?? []).map(
+				({
+					columns,
+					unique,
+				}: { columns: readonly string[]; unique?: boolean }) => {
+					const cols = columns.map(snake);
+					const kind = unique ? "UNIQUE INDEX" : "INDEX";
+					const suffix = unique ? "unique" : "idx";
+					return `CREATE ${kind} IF NOT EXISTS barnacle_${table.name}_${cols.join("_")}_${suffix} ON barnacle_${table.name} (${cols.join(", ")});`;
+				},
+			),
 		);
-		const inFile = ddl.split("\n").filter((l) => l.startsWith("CREATE INDEX"));
+		const inFile = ddl
+			.split("\n")
+			.filter((l) => /^CREATE (UNIQUE )?INDEX/.test(l));
 		expect(inFile.sort()).toEqual(declared.sort());
 	}
+});
+
+describe("aliases", () => {
+	test("registerAlias upserts on the target", async () => {
+		const { service } = createTestService();
+		const first = await service.registerAlias({
+			target: "user-a",
+			alias: "Ada",
+		});
+		const second = await service.registerAlias({
+			target: "user-a",
+			alias: "Ada Lovelace",
+			url: "https://example.com/users/a",
+			metadata: { plan: "pro" },
+		});
+		expect(second).toEqual({
+			id: first.id,
+			target: "user-a",
+			alias: "Ada Lovelace",
+			url: "https://example.com/users/a",
+			metadata: { plan: "pro" },
+		});
+		await expect(
+			service.registerAlias({ target: "", alias: "nobody" }),
+		).rejects.toThrow();
+	});
+
+	test("lists return the aliases of their ids", async () => {
+		const { service, handler } = await seeded();
+		await service.registerAlias({ target: "user-a", alias: "Ada" });
+		await service.registerAlias({ target: "session-1", alias: "Chat 1" });
+		await service.registerAlias({ target: "unused", alias: "Nobody" });
+		const targets = (body: { aliases: { target: string }[] }) =>
+			body.aliases.map((a) => a.target).sort();
+		const traces = await read(
+			handler,
+			"/api/public/v2/traces?environment=default",
+		);
+		expect(targets(traces.body)).toEqual(["session-1", "user-a"]);
+		const users = await read(handler, "/api/public/v2/users");
+		expect(targets(users.body)).toEqual(["user-a"]);
+		const sessions = await read(handler, "/api/public/v2/sessions");
+		expect(targets(sessions.body)).toEqual(["session-1", "user-a"]);
+	});
+
+	test("details return the aliases of text in their traces and observations", async () => {
+		const { service, handler } = await seeded();
+		await service.registerAlias({ target: "password", alias: "Secret" });
+		await service.registerAlias({ target: "forgot", alias: "Forgot" });
+		await service.registerAlias({ target: "user-b", alias: "Bob" });
+		const trace = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(trace.body.aliases.map((a: any) => a.alias).sort()).toEqual([
+			"Forgot",
+			"Secret",
+		]);
+		const session = await read(handler, "/api/public/v2/sessions/session-1");
+		expect(session.body.aliases.map((a: any) => a.alias).sort()).toEqual([
+			"Bob",
+			"Forgot",
+			"Secret",
+		]);
+	});
+
+	test("a detail returns at most MAX_ALIASES_PER_DETAIL aliases, longest first", async () => {
+		const { service, handler } = await seeded();
+		const text = "How do I reset my password?";
+		const targets = new Set<string>();
+		for (let start = 0; start < text.length; start++)
+			for (let end = start + 2; end <= text.length; end++)
+				targets.add(text.slice(start, end));
+		expect(targets.size).toBeGreaterThan(MAX_ALIASES_PER_DETAIL);
+		for (const target of targets)
+			await service.registerAlias({ target, alias: target.toUpperCase() });
+		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body.aliases).toHaveLength(MAX_ALIASES_PER_DETAIL);
+		expect(body.aliases[0].target).toBe(text);
+	});
 });
 
 describe("MCP", () => {
