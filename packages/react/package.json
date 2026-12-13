@@ -1,6 +1,6 @@
 {
 	"name": "@barnacle/react",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "React viewer for Barnacle, the embeddable Langfuse-compatible LLM observability service",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -14,7 +14,9 @@
 		"./theme.css": "./dist/theme.css",
 		"./theme-vars.css": "./dist/theme-vars.css"
 	},
-	"sideEffects": ["*.css"],
+	"sideEffects": [
+		"*.css"
+	],
 	"scripts": {
 		"build": "bun run scripts/build.ts",
 		"prepack": "cp ../../README.md README.md",
@@ -23,7 +25,7 @@
 		"check:exports": "attw --pack . --profile esm-only --exclude-entrypoints styles.css theme.css theme-vars.css"
 	},
 	"dependencies": {
-		"@barnacle/core": "^0.1.0",
+		"@barnacle/core": "^0.2.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"lucide-react": "^0.577.0",
@@ -45,7 +47,10 @@
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},
-	"files": ["dist", "README.md"],
+	"files": [
+		"dist",
+		"README.md"
+	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/isaacwasserman/barnacle.git",

@@ -1,0 +1,13 @@
+# @barnacle/react
+
+## 0.1.1
+
+### Patch Changes
+
+- fe69104: Add the Barnacle banner to the README.
+- e4023d7: Fix indentation in README code examples.
+- Updated dependencies [51462e8]
+- Updated dependencies [b05d452]
+- Updated dependencies [fe69104]
+- Updated dependencies [e4023d7]
+  - @barnacle/core@0.2.0
