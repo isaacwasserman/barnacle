@@ -119,10 +119,12 @@ const LOGO = [
 	"....RRRR.R...",
 	"...RWKRWKR...",
 	"...RWWRWWR...",
-	".S.RRRRRRS.S.",
-	"SsSsSsSsSsSsS",
-	"SxSSxSSxSSxSs",
-	"SxSSxSSxSSxSs",
+	"..SRRRRRRRS..",
+	"..SsSsSsSsS..",
+	".SSxSSxSSxSs.",
+	".SSxSSxSSxSs.",
+	"SSxSSxSSxSSxs",
+	"SSxSSxSSxSSxs",
 	".sssssssssss.",
 ];
 const LOGO_FILL = {
@@ -142,8 +144,8 @@ export function Logo({ size = 2 }: { size?: number }) {
 	return (
 		<svg
 			width={13 * size}
-			height={13 * size}
-			viewBox="0 0 13 13"
+			height={LOGO.length * size}
+			viewBox={`0 0 13 ${LOGO.length}`}
 			shapeRendering="crispEdges"
 			className="shrink-0"
 			aria-hidden="true"
