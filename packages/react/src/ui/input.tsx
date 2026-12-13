@@ -1,11 +1,12 @@
 import type * as React from "react";
+import { Glyph } from "../components/glyph.js";
 import { cn } from "../lib/utils.js";
 
 export function Input({ className, ...props }: React.ComponentProps<"input">) {
 	return (
 		<input
 			className={cn(
-				"h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+				"frame h-9 w-full min-w-0 bg-sunk px-3 text-sm text-ink outline-none focus-visible:frame-ink",
 				className,
 			)}
 			{...props}
@@ -13,20 +14,27 @@ export function Input({ className, ...props }: React.ComponentProps<"input">) {
 	);
 }
 
+/** A native select drawn as a raised pixel button with a caret. */
 export function Select({
 	className,
 	children,
 	...props
 }: React.ComponentProps<"select">) {
 	return (
-		<select
-			className={cn(
-				"h-9 rounded-md border border-input bg-background px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-				className,
-			)}
-			{...props}
-		>
-			{children}
-		</select>
+		<span className="relative inline-flex">
+			<select
+				className={cn(
+					"frame h-8 appearance-none bg-raise pr-8 pl-2.5 text-sm text-ink outline-none focus-visible:frame-ink",
+					className,
+				)}
+				{...props}
+			>
+				{children}
+			</select>
+			<Glyph
+				name="caret"
+				className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-dim"
+			/>
+		</span>
 	);
 }

@@ -25,7 +25,7 @@ const server = Bun.serve({
 	port,
 	routes: { "/": ui },
 	fetch: (request) => app.fetch(request),
-	development: { hmr: true },
+	development: process.env.NODE_ENV !== "production" && { hmr: true },
 });
 
 console.log(`Barnacle demo at ${server.url}`);

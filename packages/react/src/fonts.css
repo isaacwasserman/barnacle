@@ -1,0 +1,40 @@
+/* Fonts ship with the package (SIL Open Font License, see fonts/). */
+@font-face {
+	font-family: "Sixtyfour";
+	font-weight: 400;
+	font-display: swap;
+	src: url("./fonts/sixtyfour-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Atkinson Hyperlegible Next";
+	font-weight: 400;
+	font-display: swap;
+	src: url("./fonts/atkinson-hyperlegible-next-latin-400-normal.woff2")
+		format("woff2");
+}
+@font-face {
+	font-family: "Atkinson Hyperlegible Next";
+	font-weight: 500;
+	font-display: swap;
+	src: url("./fonts/atkinson-hyperlegible-next-latin-500-normal.woff2")
+		format("woff2");
+}
+@font-face {
+	font-family: "Atkinson Hyperlegible Next";
+	font-weight: 600;
+	font-display: swap;
+	src: url("./fonts/atkinson-hyperlegible-next-latin-600-normal.woff2")
+		format("woff2");
+}
+@font-face {
+	font-family: "Red Hat Mono";
+	font-weight: 400;
+	font-display: swap;
+	src: url("./fonts/red-hat-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Red Hat Mono";
+	font-weight: 500;
+	font-display: swap;
+	src: url("./fonts/red-hat-mono-latin-500-normal.woff2") format("woff2");
+}

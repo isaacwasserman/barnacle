@@ -1,7 +1,8 @@
 import type { Condition } from "@barnacle/core/client";
 import type { MetricsQuery, MetricsRow } from "@barnacle/core/client";
-import { BarChart } from "../components/bar-chart.js";
-import { Stat } from "../components/controls.js";
+import { Figure, FigureStrip, RangeSelect } from "../components/controls.js";
+import { DailyChart } from "../components/daily-chart.js";
+import { Steps } from "../components/glyph.js";
 import {
 	type PortalClient,
 	errorMessage,
@@ -10,8 +11,9 @@ import {
 	useClient,
 } from "../lib/api.js";
 import { formatCost, formatDuration, formatNumber } from "../lib/format.js";
+import { cn } from "../lib/utils.js";
 import { fieldQuery, useNav } from "../portal.js";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card.js";
+import { Board, SectionTitle } from "../ui/card.js";
 import { EmptyState, ErrorState, Skeleton } from "../ui/feedback.js";
 import {
 	Table,
@@ -75,7 +77,7 @@ async function loadOverview(
 			...query,
 			filters: [...scopeFilters, ...(query.filters ?? [])],
 		});
-	const [[totals], [errors], daily, names, nameErrors, models] =
+	const [[totals], [errors], daily, dailyErrors, names, nameErrors, models] =
 		await Promise.all([
 			traces({
 				metrics: [
@@ -94,6 +96,12 @@ async function loadOverview(
 			traces({ metrics: [count], filters: [ERRORS] }),
 			traces({
 				metrics: [count, sum("totalCost")],
+				timeDimension: { granularity: "day" },
+				config: { row_limit: 1000 },
+			}),
+			traces({
+				metrics: [count],
+				filters: [ERRORS],
 				timeDimension: { granularity: "day" },
 				config: { row_limit: 1000 },
 			}),
@@ -134,6 +142,10 @@ async function loadOverview(
 			}),
 		]);
 	const t = totals as MetricsRow;
+	const day = (row: MetricsRow) => String(row.time_dimension).slice(0, 10);
+	const errorsByDay = new Map(
+		dailyErrors.map((row) => [day(row), n(row.count_count)]),
+	);
 	const errorsByName = new Map(
 		nameErrors.map((row) => [row.name, n(row.count_count)]),
 	);
@@ -152,9 +164,10 @@ async function loadOverview(
 			latencyP95Ms: nullable(t.p95_latency),
 		},
 		daily: daily.map((row) => ({
-			label: String(row.time_dimension).slice(0, 10),
+			label: day(row),
 			traces: n(row.count_count),
-			totalCost: n(row.sum_totalCost),
+			errors: errorsByDay.get(day(row)) ?? 0,
+			cost: n(row.sum_totalCost),
 		})),
 		names: names
 			.filter((row) => row.name !== null)
@@ -176,7 +189,57 @@ async function loadOverview(
 	};
 }
 
+/** Scales a column of the scoreboard to its largest value. */
+function share(value: number | null, max: number) {
+	return max && value ? value / max : 0;
+}
+
+function Metric({
+	value,
+	steps,
+	tone,
+	cells = 20,
+	extra,
+	valueTone,
+}: {
+	value: string;
+	steps: number;
+	tone: string;
+	cells?: number;
+	extra?: string;
+	valueTone?: string;
+}) {
+	return (
+		<div className="flex items-center gap-3.5">
+			<Steps value={steps} cells={cells} tone={tone} className="h-4 flex-1" />
+			<span className={cn("min-w-16 text-right text-base", valueTone)}>
+				{value}
+			</span>
+			{extra !== undefined ? (
+				<span className="min-w-10 text-right text-[13px] text-dim">
+					{extra}
+				</span>
+			) : null}
+		</div>
+	);
+}
+
 export function OverviewView() {
+	const { scope, setScope } = useNav();
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex">
+				<RangeSelect
+					value={scope.range}
+					onChange={(range) => setScope({ range })}
+				/>
+			</div>
+			<OverviewContent />
+		</div>
+	);
+}
+
+function OverviewContent() {
 	const client = useClient();
 	const { scope, go } = useNav();
 	const state = useAsync(
@@ -191,136 +254,163 @@ export function OverviewView() {
 	const data = state.data;
 	if (data === undefined) {
 		return (
-			<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-				{Array.from({ length: 8 }, (_, i) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-					<Skeleton key={i} className="h-20" />
-				))}
+			<div className="flex flex-col gap-6">
+				<Skeleton className="h-28" />
+				<Skeleton className="h-80" />
+				<Skeleton className="h-64" />
 			</div>
 		);
 	}
 	if (!data?.totals.traces) {
 		return (
-			<Card>
-				<EmptyState title="No traces in this range">
-					Send traces with a Langfuse SDK, or pick a longer time range.
-				</EmptyState>
-			</Card>
+			<EmptyState title="No traces in this range">
+				Send traces with a Langfuse SDK, or pick a longer time range.
+			</EmptyState>
 		);
 	}
 	const { totals } = data;
-	const errorRate = totals.traces ? (totals.errors / totals.traces) * 100 : 0;
+	const errorRate = (totals.errors / totals.traces) * 100;
+	const rates = data.names.map((row) =>
+		row.traces ? (row.errors / row.traces) * 100 : 0,
+	);
+	const max = {
+		traces: Math.max(0, ...data.names.map((r) => r.traces)),
+		rate: Math.max(0, ...rates),
+		latency: Math.max(0, ...data.names.map((r) => r.avgLatencyMs ?? 0)),
+		cost: Math.max(0, ...data.names.map((r) => r.totalCost)),
+	};
+	const models = [...data.models].sort((a, b) => b.totalCost - a.totalCost);
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-				<Stat
+		<div className="flex flex-col gap-7">
+			<FigureStrip>
+				<Figure
 					label="Traces"
-					value={formatNumber(totals.traces, true)}
-					hint={`${formatNumber(totals.observations, true)} observations`}
+					size="hero"
+					tone="text-volume"
+					value={formatNumber(totals.traces)}
+					hint={`${formatNumber(totals.observations)} observations`}
 				/>
-				<Stat
+				<Figure
 					label="Errors"
+					size="hero"
+					tone="text-error"
 					value={formatNumber(totals.errors)}
 					hint={`${errorRate.toFixed(1)}% of traces`}
 				/>
-				<Stat label="Total cost" value={formatCost(totals.totalCost)} />
-				<Stat
+				<Figure
+					label="Cost"
+					tone="text-cost"
+					value={formatCost(totals.totalCost)}
+				/>
+				<Figure
 					label="Tokens"
 					value={formatNumber(totals.totalTokens, true)}
-					hint={`${formatNumber(totals.inputTokens, true)} in · ${formatNumber(totals.outputTokens, true)} out`}
+					hint={`${formatNumber(totals.inputTokens, true)} in, ${formatNumber(totals.outputTokens, true)} out`}
 				/>
-				<Stat label="Latency p50" value={formatDuration(totals.latencyP50Ms)} />
-				<Stat label="Latency p95" value={formatDuration(totals.latencyP95Ms)} />
-				<Stat label="Users" value={formatNumber(totals.users)} />
-				<Stat label="Sessions" value={formatNumber(totals.sessions)} />
-			</div>
-			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<Card>
-					<CardContent>
-						<BarChart
-							title="Traces per day (UTC)"
-							data={data.daily.map((d) => ({
-								label: d.label,
-								value: d.traces,
-							}))}
-							format={(v) => formatNumber(v, true)}
-						/>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent>
-						<BarChart
-							title="Cost per day (UTC)"
-							data={data.daily.map((d) => ({
-								label: d.label,
-								value: d.totalCost,
-							}))}
-							format={formatCost}
-						/>
-					</CardContent>
-				</Card>
-			</div>
-			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-				<Card className="pb-1">
-					<CardHeader>
-						<CardTitle>Trace names</CardTitle>
-					</CardHeader>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead className="text-right">Traces</TableHead>
-								<TableHead className="text-right">Errors</TableHead>
-								<TableHead className="text-right">Avg latency</TableHead>
-								<TableHead className="text-right">Cost</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{data.names.map((row) => (
+				<Figure
+					label="Duration"
+					values={[
+						{ label: "p50", value: formatDuration(totals.latencyP50Ms) },
+						{ label: "p95", value: formatDuration(totals.latencyP95Ms) },
+					]}
+				/>
+				<Figure
+					label="People"
+					values={[
+						{ label: "users", value: formatNumber(totals.users) },
+						{ label: "sessions", value: formatNumber(totals.sessions) },
+					]}
+				/>
+			</FigureStrip>
+			<Board>
+				<SectionTitle>Trace names</SectionTitle>
+				<Table className="min-w-[920px] table-fixed">
+					<colgroup>
+						<col className="w-52" />
+						<col className="w-[30%]" />
+						<col />
+						<col />
+						<col />
+					</colgroup>
+					<TableHeader className="[&_tr]:border-b [&_tr]:border-line">
+						<TableRow className="hover:bg-transparent">
+							<TableHead>Name</TableHead>
+							<TableHead>Traces</TableHead>
+							<TableHead>Error rate and errors</TableHead>
+							<TableHead>Avg duration</TableHead>
+							<TableHead>Cost</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{data.names.map((row, i) => {
+							const rate = rates[i] ?? 0;
+							return (
 								<TableRow
 									key={row.name}
-									className="cursor-pointer"
+									className="cursor-pointer last:border-b-0 hover:bg-off"
 									onClick={() =>
 										go(["traces"], { q: fieldQuery("name", row.name) })
 									}
 								>
-									<TableCell className="max-w-56 truncate font-medium">
+									<TableCell className="h-16 truncate text-lg font-medium">
 										{row.name}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatNumber(row.traces)}
+									<TableCell className="pr-10">
+										<Metric
+											value={formatNumber(row.traces)}
+											steps={share(row.traces, max.traces)}
+											tone="bg-volume"
+											cells={24}
+										/>
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatNumber(row.errors)}
+									<TableCell className="pr-10">
+										<Metric
+											value={`${rate.toFixed(1)}%`}
+											steps={share(rate, max.rate)}
+											tone="bg-error"
+											extra={formatNumber(row.errors)}
+											valueTone={
+												rate > 0 && rate === max.rate ? "text-error" : undefined
+											}
+										/>
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatDuration(row.avgLatencyMs)}
+									<TableCell className="pr-10">
+										<Metric
+											value={formatDuration(row.avgLatencyMs)}
+											steps={share(row.avgLatencyMs, max.latency)}
+											tone="bg-ink-soft"
+										/>
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatCost(row.totalCost)}
+									<TableCell className="pr-0">
+										<Metric
+											value={formatCost(row.totalCost)}
+											steps={share(row.totalCost, max.cost)}
+											tone="bg-cost"
+										/>
 									</TableCell>
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</Card>
-				<Card className="pb-1">
-					<CardHeader>
-						<CardTitle>Models</CardTitle>
-					</CardHeader>
-					{data.models.length ? (
+							);
+						})}
+					</TableBody>
+				</Table>
+			</Board>
+			<div className="grid grid-cols-1 gap-x-14 gap-y-8 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+				<DailyChart days={data.daily} />
+				<section className="flex flex-col gap-1.5">
+					<SectionTitle>Models</SectionTitle>
+					{models.length ? (
 						<Table>
 							<TableHeader>
-								<TableRow>
+								<TableRow className="hover:bg-transparent">
 									<TableHead>Model</TableHead>
 									<TableHead className="text-right">Generations</TableHead>
-									<TableHead className="text-right">Input tokens</TableHead>
-									<TableHead className="text-right">Output tokens</TableHead>
+									<TableHead className="text-right">Tokens in</TableHead>
+									<TableHead className="text-right">Tokens out</TableHead>
 									<TableHead className="text-right">Cost</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{data.models.map((row) => (
+								{models.map((row) => (
 									<TableRow
 										key={row.model}
 										className="cursor-pointer"
@@ -331,16 +421,20 @@ export function OverviewView() {
 										<TableCell className="max-w-56 truncate font-medium">
 											{row.model}
 										</TableCell>
-										<TableCell className="text-right tabular-nums">
+										<TableCell className="text-right">
 											{formatNumber(row.generations)}
 										</TableCell>
-										<TableCell className="text-right tabular-nums">
+										<TableCell className="text-right">
 											{formatNumber(row.inputTokens, true)}
 										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatNumber(row.outputTokens, true)}
+										<TableCell className="text-right">
+											{row.outputTokens ? (
+												formatNumber(row.outputTokens, true)
+											) : (
+												<span className="text-faint">none</span>
+											)}
 										</TableCell>
-										<TableCell className="text-right tabular-nums">
+										<TableCell className="text-right text-cost">
 											{formatCost(row.totalCost)}
 										</TableCell>
 									</TableRow>
@@ -348,11 +442,11 @@ export function OverviewView() {
 							</TableBody>
 						</Table>
 					) : (
-						<div className="px-4 pb-3 text-sm text-muted-foreground">
+						<p className="py-3 text-sm text-dim">
 							No generations in this range.
-						</div>
+						</p>
 					)}
-				</Card>
+				</section>
 			</div>
 		</div>
 	);

@@ -1,20 +1,19 @@
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../lib/utils.js";
+import { Glyph } from "./glyph.js";
 
 function Primitive({ value }: { value: unknown }) {
-	if (value === null)
-		return <span className="text-muted-foreground">null</span>;
+	if (value === null) return <span className="text-faint">null</span>;
 	if (typeof value === "string")
 		return (
-			<span className="break-all whitespace-pre-wrap text-type-event">
+			<span className="break-all whitespace-pre-wrap text-ink-soft">
 				"{value}"
 			</span>
 		);
 	if (typeof value === "number")
-		return <span className="text-type-generation">{value}</span>;
+		return <span className="text-volume">{value}</span>;
 	if (typeof value === "boolean")
-		return <span className="text-type-tool">{String(value)}</span>;
+		return <span className="text-warning">{String(value)}</span>;
 	return <span>{String(value)}</span>;
 }
 
@@ -27,9 +26,7 @@ function Node({
 	const isObject = value !== null && typeof value === "object";
 	const [open, setOpen] = useState(depth < defaultDepth);
 	const label =
-		name !== undefined ? (
-			<span className="text-muted-foreground">{name}: </span>
-		) : null;
+		name !== undefined ? <span className="text-ink">{name}: </span> : null;
 	if (!isObject) {
 		return (
 			<div className="pl-4">
@@ -49,20 +46,19 @@ function Node({
 			<button
 				type="button"
 				onClick={() => setOpen((o) => !o)}
-				className="-ml-4 inline-flex items-center gap-0.5 text-left hover:text-foreground"
+				className="-ml-4 inline-flex items-center gap-1 text-left hover:text-ink"
 				aria-expanded={open}
 			>
-				<ChevronRight
-					className={cn(
-						"size-3.5 text-muted-foreground transition-transform",
-						open && "rotate-90",
-					)}
+				<Glyph
+					name={open ? "down" : "right"}
+					size={1.5}
+					className="w-2.5 text-dim"
 				/>
 				{label}
-				<span className="text-muted-foreground">{summary}</span>
+				<span className="text-faint">{summary}</span>
 			</button>
 			{open ? (
-				<div className="border-l border-border">
+				<div className="border-l border-line">
 					{entries.map(([key, child]) => (
 						<Node
 							key={key}
@@ -87,7 +83,7 @@ export function JsonView({
 	return (
 		<div
 			className={cn(
-				"overflow-x-auto pl-4 font-mono text-xs leading-5",
+				"overflow-x-auto pl-4 font-mono text-[13px] leading-relaxed",
 				className,
 			)}
 		>

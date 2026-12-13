@@ -1,4 +1,4 @@
-import { Pagination, SearchBar } from "../components/controls.js";
+import { Pagination, RangeSelect, SearchBar } from "../components/controls.js";
 import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
@@ -8,7 +8,6 @@ import {
 } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
 import { fieldQuery, useNav } from "../portal.js";
-import { Card } from "../ui/card.js";
 import { EmptyState, ErrorState, Spinner } from "../ui/feedback.js";
 import {
 	Table,
@@ -23,7 +22,7 @@ const PAGE_SIZE = 50;
 
 export function UsersView() {
 	const client = useClient();
-	const { route, scope, go } = useNav();
+	const { route, scope, go, setScope } = useNav();
 	const q = route.params.get("q") ?? "";
 	const offset = Number(route.params.get("offset") ?? 0) || 0;
 	const query = {
@@ -39,14 +38,20 @@ export function UsersView() {
 	);
 
 	return (
-		<div className="flex flex-col gap-3">
-			<div className="flex items-start gap-2">
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<SearchBar
 					value={q}
 					onSubmit={(next) => go(["users"], { q: next || null })}
 					placeholder="Search by user id"
 				/>
-				{state.loading ? <Spinner className="mt-2.5" /> : null}
+				<div className="flex h-9 items-center gap-3">
+					<RangeSelect
+						value={scope.range}
+						onChange={(range) => setScope({ range })}
+					/>
+					{state.loading ? <Spinner /> : null}
+				</div>
 			</div>
 			{state.error ? (
 				<ErrorState
@@ -54,7 +59,7 @@ export function UsersView() {
 					onRetry={state.reload}
 				/>
 			) : null}
-			<Card className="gap-0 py-0">
+			<div>
 				<Table>
 					<TableHeader>
 						<TableRow className="hover:bg-transparent">
@@ -79,30 +84,30 @@ export function UsersView() {
 									{u.id}
 								</TableCell>
 								<TableCell
-									className="whitespace-nowrap text-muted-foreground"
+									className="whitespace-nowrap text-ink-soft"
 									title={formatDateTime(u.firstSeen)}
 								>
 									{formatRelative(u.firstSeen)}
 								</TableCell>
 								<TableCell
-									className="whitespace-nowrap text-muted-foreground"
+									className="whitespace-nowrap text-ink-soft"
 									title={formatDateTime(u.lastSeen)}
 								>
 									{formatRelative(u.lastSeen)}
 								</TableCell>
-								<TableCell className="text-right tabular-nums">
+								<TableCell className="text-right">
 									{formatNumber(u.traceCount)}
 								</TableCell>
-								<TableCell className="text-right tabular-nums">
+								<TableCell className="text-right">
 									{formatNumber(u.sessionCount)}
 								</TableCell>
-								<TableCell className="text-right tabular-nums">
+								<TableCell className="text-right">
 									{formatNumber(u.errorCount)}
 								</TableCell>
-								<TableCell className="text-right tabular-nums">
+								<TableCell className="text-right">
 									{formatNumber(u.totalTokens, true)}
 								</TableCell>
-								<TableCell className="text-right tabular-nums">
+								<TableCell className="text-right">
 									{formatCost(u.totalCost)}
 								</TableCell>
 							</TableRow>
@@ -114,7 +119,7 @@ export function UsersView() {
 						Set a user id on your traces (user.id) to see per-user usage.
 					</EmptyState>
 				) : null}
-			</Card>
+			</div>
 			{state.data ? (
 				<Pagination
 					total={state.data.meta.totalItems}

@@ -1,76 +1,150 @@
 import type { Observation, TraceDetail } from "@barnacle/core/client";
 import {
-	ArrowLeft,
-	ChevronRight,
-	Clock,
-	Coins,
-	Hash,
-	MessagesSquare,
-	User,
-} from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
-import {
-	LevelBadge,
-	Tags,
-	TypeBadge,
-	TypeIcon,
-	typeStyle,
-} from "../components/badges.js";
+	type CSSProperties,
+	type ReactNode,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { LevelMark, Tags, levelTone, typeLabel } from "../components/badges.js";
+import { Glyph } from "../components/glyph.js";
 import { IoView } from "../components/io-view.js";
+import { ResizeHandle, useStoredWidth } from "../components/resize-handle.js";
 import { errorMessage, statusOf, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
 	formatDateTime,
 	formatDuration,
 	formatNumber,
+	formatTick,
+	shortId,
 } from "../lib/format.js";
-import { buildTree, flattenTree } from "../lib/tree.js";
+import { type TreeNode, buildTree } from "../lib/tree.js";
 import { cn } from "../lib/utils.js";
 import { fieldQuery, useNav } from "../portal.js";
-import { Badge } from "../ui/badge.js";
 import { Button } from "../ui/button.js";
-import { Card } from "../ui/card.js";
 import { EmptyState, ErrorState, Skeleton } from "../ui/feedback.js";
 
-function Meta({
-	icon,
-	label,
-	children,
-}: { icon?: ReactNode; label: string; children: ReactNode }) {
+const ROOT = "__trace__";
+const COLUMNS =
+	"grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_56px] gap-x-3 md:grid-cols-[minmax(150px,240px)_88px_minmax(0,1fr)_76px]";
+const COMPACT_AFTER = 20;
+
+const ROW_SIZES = {
+	normal: {
+		row: "h-12",
+		bar: "top-[18px]",
+		glyph: "top-[17px]",
+		elbow: "top-[22px]",
+		stem: "h-6",
+	},
+	compact: {
+		row: "h-9",
+		bar: "top-3",
+		glyph: "top-[11px]",
+		elbow: "top-4",
+		stem: "h-[18px]",
+	},
+};
+type RowSize = (typeof ROW_SIZES)["normal"];
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<div className="flex min-w-0 items-center gap-1.5 text-sm">
-			{icon}
-			<span className="text-muted-foreground">{label}</span>
-			<span className="min-w-0 truncate">{children}</span>
+		<div className="flex min-w-0 flex-col">
+			<span className="text-xs text-dim">{label}</span>
+			<span className="truncate text-sm">{children}</span>
 		</div>
 	);
 }
 
-function UsageLine({
-	item,
-}: {
-	item: {
-		inputTokens: number;
-		outputTokens: number;
-		totalTokens: number;
-		totalCost: number | null;
-	};
-}) {
-	if (!item.totalTokens && item.totalCost === null) return null;
+function Stat({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<span className="text-xs text-muted-foreground tabular-nums">
-			{item.totalTokens
-				? `${formatNumber(item.inputTokens)} → ${formatNumber(item.outputTokens)} (Σ ${formatNumber(item.totalTokens)})`
-				: null}
-			{item.totalTokens && item.totalCost !== null ? " · " : null}
-			{item.totalCost !== null ? formatCost(item.totalCost) : null}
-		</span>
+		<div className="flex flex-col gap-1.5 border-line py-3.5 sm:px-6 sm:first:pl-0 sm:not-last:border-r lg:border-r">
+			<span className="text-[13px] text-dim">{label}</span>
+			<span className="flex flex-wrap items-baseline text-2xl font-medium sm:flex-nowrap sm:whitespace-nowrap">
+				{children}
+			</span>
+		</div>
 	);
 }
 
-const ROOT = "__trace__";
+/** The time from the trace start to the first token of the first generation, or null without streamed generations. */
+function traceTtft(trace: TraceDetail): number | null {
+	const start = Date.parse(trace.timestamp);
+	const firsts = trace.observations
+		.filter((o) => o.type === "GENERATION" && o.timeToFirstTokenMs !== null)
+		.map((o) => Date.parse(o.startTime) + (o.timeToFirstTokenMs as number));
+	return firsts.length ? Math.max(0, Math.min(...firsts) - start) : null;
+}
 
-function TreePanel({
+function KeyValue({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<div className="flex min-w-0 flex-col gap-0.5">
+			<span className="text-[13px] text-dim">{label}</span>
+			<span className="text-[15px] break-words">{children}</span>
+		</div>
+	);
+}
+
+/** Picks a round tick step that gives about five ticks across `span` ms. */
+function tickStep(span: number) {
+	const raw = span / 5;
+	const power = 10 ** Math.floor(Math.log10(raw));
+	const step = [1, 2, 5, 10].find((m) => m * power >= raw) ?? 10;
+	return step * power;
+}
+
+type Row = { node: TreeNode; rails: boolean[]; last: boolean };
+
+/** Flattens the tree and records, for each depth, if a tree line passes the row. */
+function treeRows(roots: TreeNode[], collapsed: Set<string>): Row[] {
+	const rows: Row[] = [];
+	const walk = (list: TreeNode[], rails: boolean[]) =>
+		list.forEach((node, i) => {
+			const last = i === list.length - 1;
+			rows.push({ node, rails, last });
+			if (!collapsed.has(node.observation.id))
+				walk(node.children, [...rails, !last]);
+		});
+	walk(roots, []);
+	return rows;
+}
+
+/** The tree lines left of a name: one 18px column for each depth. */
+function Rails({
+	rails,
+	last,
+	size,
+}: { rails: boolean[]; last: boolean; size: RowSize }) {
+	return (
+		<>
+			{rails.map((pass, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: one column per depth
+				<span key={i} className="relative w-[18px] shrink-0 self-stretch">
+					{pass ? (
+						<span className="absolute inset-y-0 left-[7px] border-l-2 border-faint" />
+					) : null}
+				</span>
+			))}
+			<span className="relative w-[18px] shrink-0 self-stretch">
+				<span
+					className={cn(
+						"absolute top-0 left-[7px] border-l-2 border-faint",
+						last ? size.stem : "bottom-0",
+					)}
+				/>
+				<span
+					className={cn(
+						"absolute left-[7px] w-[11px] border-t-2 border-faint",
+						size.elbow,
+					)}
+				/>
+			</span>
+		</>
+	);
+}
+
+function Waterfall({
 	trace,
 	selected,
 	onSelect,
@@ -84,7 +158,11 @@ function TreePanel({
 		[trace.observations],
 	);
 	const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-	const rows = flattenTree(roots, collapsed);
+	const rows = treeRows(roots, collapsed);
+	const size =
+		trace.observations.length > COMPACT_AFTER
+			? ROW_SIZES.compact
+			: ROW_SIZES.normal;
 	const start = Date.parse(trace.timestamp);
 	const end = Math.max(
 		start + 1,
@@ -92,6 +170,12 @@ function TreePanel({
 		trace.endTime ? Date.parse(trace.endTime) : start,
 	);
 	const span = end - start;
+	const step = tickStep(span);
+	const ticks = Array.from(
+		{ length: Math.floor(span / step) + 1 },
+		(_, i) => i * step,
+	);
+	const pct = (ms: number) => `${Math.min(100, (ms / span) * 100)}%`;
 	const toggle = (id: string) =>
 		setCollapsed((prev) => {
 			const next = new Set(prev);
@@ -99,176 +183,329 @@ function TreePanel({
 			else next.add(id);
 			return next;
 		});
+	const gridLines = (
+		<span className="pointer-events-none absolute inset-0" aria-hidden>
+			{ticks.map((t) => (
+				<span
+					key={t}
+					className="absolute inset-y-0 border-l border-off"
+					style={{ left: pct(t) }}
+				/>
+			))}
+		</span>
+	);
 
 	return (
-		<ul className="flex flex-col text-sm" aria-label="Observations">
-			<li>
-				<button
-					type="button"
-					aria-current={selected === ROOT ? "true" : undefined}
-					data-observation={ROOT}
-					onClick={() => onSelect(ROOT)}
+		<div className="flex flex-col text-sm">
+			<div
+				className={cn(
+					COLUMNS,
+					"h-8 items-end border-b-2 border-line px-2 pb-1.5 text-[13px] text-dim",
+				)}
+			>
+				<span>Observation</span>
+				<span className="hidden md:block">Type</span>
+				<span className="relative h-4" aria-hidden>
+					{ticks.map((t, i) => (
+						<span
+							key={t}
+							className={cn(
+								"absolute text-xs whitespace-nowrap",
+								i > 0 && "-translate-x-1/2",
+								i % 2 === 1 && "hidden md:block",
+							)}
+							style={{ left: pct(t) }}
+						>
+							{formatTick(t, step)}
+						</span>
+					))}
+				</span>
+				<span className="text-right">Duration</span>
+			</div>
+			<ul aria-label="Observations">
+				<li
 					className={cn(
-						"flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60",
-						selected === ROOT && "bg-muted",
+						COLUMNS,
+						"relative border-b border-line px-2",
+						size.row,
+						selected === ROOT && "frame frame-ink z-10 bg-raise",
 					)}
 				>
-					<Hash className="size-3.5 text-muted-foreground" aria-hidden />
-					<span className="flex-1 truncate font-medium">
+					<button
+						type="button"
+						aria-current={selected === ROOT ? "true" : undefined}
+						data-observation={ROOT}
+						onClick={() => onSelect(ROOT)}
+						className="truncate text-left font-medium hover:text-volume"
+					>
 						{trace.name ?? "Trace"}
+					</button>
+					<span className="hidden self-center text-[13px] text-dim md:block">
+						Trace
 					</span>
-					<span className="text-xs text-muted-foreground tabular-nums">
+					<span className="relative">
+						{gridLines}
+						<span
+							className={cn(
+								"blocks absolute left-0 h-3 w-full text-line-strong",
+								size.bar,
+							)}
+						/>
+					</span>
+					<span className="self-center text-right text-ink-soft">
 						{formatDuration(trace.latencyMs)}
 					</span>
-				</button>
-			</li>
-			{rows.map(({ observation: o, children, depth }) => {
-				const left = ((Date.parse(o.startTime) - start) / span) * 100;
-				const width = o.endTime
-					? ((Date.parse(o.endTime) - Date.parse(o.startTime)) / span) * 100
-					: 0;
-				return (
-					<li
-						key={o.id}
-						className={cn(
-							"relative flex items-start rounded-md hover:bg-muted/60",
-							selected === o.id && "bg-muted",
-						)}
-					>
-						<span
-							className="flex shrink-0 py-1.5 pl-2"
-							style={{ paddingLeft: depth * 14 + 8 }}
+				</li>
+				{rows.map(({ node, rails, last }) => {
+					const o = node.observation;
+					const from = Date.parse(o.startTime) - start;
+					const to = o.endTime ? Date.parse(o.endTime) - start : from;
+					const firstToken =
+						o.timeToFirstTokenMs !== null && o.timeToFirstTokenMs > 0
+							? Math.min(o.timeToFirstTokenMs, to - from)
+							: 0;
+					const isOn = selected === o.id;
+					const instant = to <= from;
+					const tone =
+						levelTone(o.level) ?? (isOn ? "text-ink" : "text-ink-soft");
+					const notice =
+						o.statusMessage && (o.level === "ERROR" || o.level === "WARNING");
+					return (
+						<li
+							key={o.id}
+							className={cn(
+								COLUMNS,
+								"relative border-b border-line px-2",
+								isOn && "frame frame-ink z-10 bg-raise",
+							)}
 						>
-							{children.length ? (
+							<span className={cn("flex min-w-0 items-stretch", size.row)}>
+								<Rails rails={rails} last={last} size={size} />
+								{node.children.length ? (
+									<button
+										type="button"
+										aria-label={
+											collapsed.has(o.id)
+												? `Expand ${o.name}`
+												: `Collapse ${o.name}`
+										}
+										aria-expanded={!collapsed.has(o.id)}
+										onClick={() => toggle(o.id)}
+										className="flex w-4 shrink-0 items-center justify-center text-dim hover:text-ink"
+									>
+										<Glyph
+											name={collapsed.has(o.id) ? "right" : "down"}
+											size={1.5}
+										/>
+									</button>
+								) : null}
 								<button
 									type="button"
-									aria-label={
-										collapsed.has(o.id)
-											? `Expand ${o.name}`
-											: `Collapse ${o.name}`
-									}
-									aria-expanded={!collapsed.has(o.id)}
-									onClick={() => toggle(o.id)}
-									className="text-muted-foreground hover:text-foreground"
+									aria-current={isOn ? "true" : undefined}
+									data-observation={o.id}
+									onClick={() => onSelect(o.id)}
+									className="flex min-w-0 flex-1 items-center gap-2 pl-1.5 text-left font-medium hover:text-volume"
 								>
-									<ChevronRight
-										className={cn(
-											"size-3.5 transition-transform",
-											!collapsed.has(o.id) && "rotate-90",
-										)}
-									/>
+									<span className="truncate">{o.name ?? shortId(o.id)}</span>
+									{o.level === "ERROR" || o.level === "WARNING" ? (
+										<Glyph
+											name={o.level === "ERROR" ? "error" : "warning"}
+											className={levelTone(o.level) ?? undefined}
+											label={o.level === "ERROR" ? "Error" : "Warning"}
+										/>
+									) : null}
 								</button>
-							) : (
-								<span className="w-3.5" />
-							)}
-						</span>
-						<button
-							type="button"
-							aria-current={selected === o.id ? "true" : undefined}
-							data-observation={o.id}
-							onClick={() => onSelect(o.id)}
-							className="flex min-w-0 flex-1 flex-col gap-1 rounded-md py-1.5 pr-2 pl-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-						>
-							<span className="flex w-full items-center gap-1.5">
-								<TypeIcon type={o.type} />
-								<span className="min-w-0 flex-1 truncate">{o.name}</span>
-								<LevelBadge level={o.level} />
-								<span className="text-xs text-muted-foreground tabular-nums">
-									{formatDuration(o.latencyMs)}
-								</span>
 							</span>
 							<span
-								className="relative block h-1.5 w-full rounded-full bg-muted"
-								aria-hidden
+								className={cn(
+									"hidden items-center text-[13px] text-dim md:flex",
+									size.row,
+								)}
 							>
+								{typeLabel(o.type)}
+							</span>
+							<span className={cn("relative", size.row)}>
+								{gridLines}
+								{instant ? (
+									<Glyph
+										name="event"
+										className={cn(
+											"absolute -translate-x-[7px]",
+											size.glyph,
+											tone,
+										)}
+									/>
+								) : (
+									<>
+										{firstToken ? (
+											<span
+												className={cn(
+													"blocks absolute h-3 text-line-strong",
+													size.bar,
+												)}
+												style={{ left: pct(from), width: pct(firstToken) }}
+											/>
+										) : null}
+										<span
+											className={cn("blocks absolute h-3", size.bar, tone)}
+											style={{
+												left: pct(from + firstToken),
+												width: `max(${pct(to - from - firstToken)}, 4px)`,
+											}}
+										/>
+									</>
+								)}
+							</span>
+							<span
+								className={cn(
+									"flex items-center justify-end whitespace-nowrap text-ink-soft",
+									size.row,
+								)}
+							>
+								{instant
+									? `at ${formatDuration(from)}`
+									: formatDuration(o.latencyMs)}
+							</span>
+							{notice ? (
 								<span
 									className={cn(
-										"absolute inset-y-0 rounded-full",
-										typeStyle(o.type).bar,
+										"col-span-full -mt-2 flex items-center gap-2 pb-2.5 text-[13px]",
+										levelTone(o.level),
 									)}
-									style={{
-										left: `${Math.min(left, 99.5)}%`,
-										width: `max(${width}%, 3px)`,
-									}}
-								/>
-							</span>
-						</button>
-					</li>
-				);
-			})}
-		</ul>
+									style={{ paddingLeft: (rails.length + 1) * 18 + 6 }}
+								>
+									{o.statusMessage}
+								</span>
+							) : null}
+						</li>
+					);
+				})}
+			</ul>
+		</div>
+	);
+}
+
+function TimingBar({ observation: o }: { observation: Observation }) {
+	if (!o.latencyMs || o.timeToFirstTokenMs === null) return null;
+	const wait = Math.min(o.timeToFirstTokenMs, o.latencyMs);
+	return (
+		<div className="flex flex-col gap-1.5 py-3.5">
+			<div className="flex h-3 gap-0.5" aria-hidden>
+				<span
+					className="blocks text-line-strong"
+					style={{ width: `${(wait / o.latencyMs) * 100}%` }}
+				/>
+				<span className="blocks flex-1 text-ink-soft" />
+			</div>
+			<div className="flex justify-between text-xs text-dim">
+				<span>Waiting {formatDuration(wait)}</span>
+				<span>Streaming {formatDuration(o.latencyMs - wait)}</span>
+			</div>
+		</div>
 	);
 }
 
 function ObservationPanel({ observation: o }: { observation: Observation }) {
+	const params = o.modelParameters
+		? Object.entries(o.modelParameters)
+				.map(
+					([key, value]) =>
+						`${key} ${typeof value === "object" ? JSON.stringify(value) : String(value)}`,
+				)
+				.join(", ")
+		: null;
+	const tokens = o.totalTokens
+		? `${formatNumber(o.inputTokens)} in, ${formatNumber(o.outputTokens)} out`
+		: null;
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex flex-col gap-2">
-				<div className="flex flex-wrap items-center gap-2">
-					<TypeBadge type={o.type} />
-					<h3 className="text-base font-semibold break-all">{o.name}</h3>
-					<LevelBadge level={o.level} />
-				</div>
-				<div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-					<Meta label="Start">{formatDateTime(o.startTime)}</Meta>
-					<Meta label="Latency">{formatDuration(o.latencyMs)}</Meta>
-					{o.timeToFirstTokenMs !== null ? (
-						<Meta label="First token">
-							{formatDuration(o.timeToFirstTokenMs)}
-						</Meta>
-					) : null}
-					{o.model ? <Meta label="Model">{o.model}</Meta> : null}
-					{o.promptName ? (
-						<Meta label="Prompt">
-							{o.promptName}
-							{o.promptVersion !== null ? ` v${o.promptVersion}` : ""}
-						</Meta>
-					) : null}
-					{o.version ? <Meta label="Version">{o.version}</Meta> : null}
-					<Meta label="Id">
-						<code className="text-xs">{o.id}</code>
-					</Meta>
-				</div>
-				<UsageLine item={o} />
-				{o.modelParameters ? (
-					<div className="flex flex-wrap gap-1">
-						{Object.entries(o.modelParameters).map(([key, value]) => (
-							<Badge key={key} variant="outline" className="font-normal">
-								{key}:{" "}
-								{typeof value === "object"
-									? JSON.stringify(value)
-									: String(value)}
-							</Badge>
-						))}
-					</div>
-				) : null}
-				{o.statusMessage ? (
-					<div className="rounded-md bg-status-error-surface px-3 py-2 text-sm text-status-error">
-						{o.statusMessage}
-					</div>
-				) : null}
+		<div className="flex flex-col">
+			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+				<h3 className="text-[22px] font-semibold break-all">{o.name}</h3>
+				<span className="text-[13px] text-dim">{typeLabel(o.type)}</span>
+				<LevelMark level={o.level} />
+				<span className="ml-auto font-mono text-xs text-faint">
+					{shortId(o.id)}
+				</span>
 			</div>
-			<IoView label="Input" value={o.input} />
-			<IoView label="Output" value={o.output} />
-			{o.usageDetails || o.costDetails ? (
-				<IoView
-					label="Usage and cost"
-					value={{ usage: o.usageDetails, cost: o.costDetails }}
-				/>
+			<div className="grid grid-cols-2 gap-x-5 gap-y-3.5 border-b border-line py-4 sm:grid-cols-3">
+				{o.model ? <KeyValue label="Model">{o.model}</KeyValue> : null}
+				{params ? (
+					<KeyValue label="Parameters">
+						<span className="font-mono text-[13px]">{params}</span>
+					</KeyValue>
+				) : null}
+				{o.totalCost !== null ? (
+					<KeyValue label="Cost">
+						<span className="text-cost">{formatCost(o.totalCost)}</span>
+					</KeyValue>
+				) : null}
+				{tokens ? <KeyValue label="Tokens">{tokens}</KeyValue> : null}
+				<KeyValue label="Duration">{formatDuration(o.latencyMs)}</KeyValue>
+				{o.timeToFirstTokenMs !== null ? (
+					<KeyValue label="TTFT">
+						{formatDuration(o.timeToFirstTokenMs)}
+					</KeyValue>
+				) : null}
+				<KeyValue label="Start">{formatDateTime(o.startTime)}</KeyValue>
+				{o.promptName ? (
+					<KeyValue label="Prompt">
+						{o.promptName}
+						{o.promptVersion !== null ? `, version ${o.promptVersion}` : ""}
+					</KeyValue>
+				) : null}
+				{o.version ? <KeyValue label="Version">{o.version}</KeyValue> : null}
+			</div>
+			{o.statusMessage ? (
+				<div
+					className={cn(
+						"flex items-start gap-2 border-b border-line py-3.5 text-sm",
+						levelTone(o.level) ?? "text-ink-soft",
+					)}
+				>
+					{o.statusMessage}
+				</div>
 			) : null}
-			{o.metadata ? <IoView label="Metadata" value={o.metadata} /> : null}
+			<div className="flex flex-col divide-y divide-line">
+				<TimingBar observation={o} />
+				{o.type === "GENERATION" ? (
+					<>
+						<IoView label="Output" value={o.output} />
+						<IoView label="Input" value={o.input} />
+					</>
+				) : (
+					<>
+						<IoView label="Input" value={o.input} />
+						<IoView label="Output" value={o.output} />
+					</>
+				)}
+				{o.usageDetails || o.costDetails ? (
+					<IoView
+						label="Usage and cost"
+						value={{ usage: o.usageDetails, cost: o.costDetails }}
+					/>
+				) : null}
+				{o.metadata ? <IoView label="Metadata" value={o.metadata} /> : null}
+			</div>
 		</div>
 	);
 }
 
 function TracePanel({ trace }: { trace: TraceDetail }) {
 	return (
-		<div className="flex flex-col gap-4">
-			<IoView label="Input" value={trace.input} />
-			<IoView label="Output" value={trace.output} />
-			{trace.metadata ? (
-				<IoView label="Metadata" value={trace.metadata} />
-			) : null}
+		<div className="flex flex-col">
+			<div className="flex items-baseline gap-3 border-b border-line pb-3">
+				<h3 className="text-[22px] font-semibold break-all">
+					{trace.name ?? "Trace"}
+				</h3>
+				<span className="text-[13px] text-dim">Trace input and output</span>
+			</div>
+			<div className="flex flex-col divide-y divide-line">
+				<IoView label="Input" value={trace.input} />
+				<IoView label="Output" value={trace.output} />
+				{trace.metadata ? (
+					<IoView label="Metadata" value={trace.metadata} />
+				) : null}
+			</div>
 		</div>
 	);
 }
@@ -281,16 +518,18 @@ export function TraceDetailView({ id }: { id: string }) {
 		id,
 	);
 	const selected = route.params.get("obs") ?? ROOT;
+	const split = useRef<HTMLDivElement>(null);
+	const panel = useStoredWidth("barnacle-inspector-width", 420);
 	const select = (obs: string) =>
 		go(["traces", id], { obs: obs === ROOT ? null : obs }, true);
 	const back = (
 		<Button
 			variant="ghost"
 			size="sm"
-			className="-ml-2 w-fit"
+			className="w-fit px-0"
 			onClick={() => go(["traces"])}
 		>
-			<ArrowLeft />
+			<Glyph name="left" />
 			Traces
 		</Button>
 	);
@@ -300,11 +539,9 @@ export function TraceDetailView({ id }: { id: string }) {
 			<div className="flex flex-col gap-3">
 				{back}
 				{statusOf(state.error) === 404 ? (
-					<Card>
-						<EmptyState title="Trace not found">
-							It may still be arriving. Spans can take a few seconds to show.
-						</EmptyState>
-					</Card>
+					<EmptyState title="Trace not found">
+						It may still be arriving. Spans can take a few seconds to show.
+					</EmptyState>
 				) : (
 					<ErrorState
 						message={errorMessage(state.error)}
@@ -317,58 +554,49 @@ export function TraceDetailView({ id }: { id: string }) {
 	const trace = state.data;
 	if (!trace) {
 		return (
-			<div className="flex flex-col gap-3">
+			<div className="flex flex-col gap-4">
 				{back}
-				<Skeleton className="h-20" />
+				<Skeleton className="h-24" />
 				<Skeleton className="h-96" />
 			</div>
 		);
 	}
 	const observation = trace.observations.find((o) => o.id === selected);
+	const ttft = traceTtft(trace);
 
 	return (
-		<div className="flex flex-col gap-3">
-			{back}
-			<Card className="gap-3 px-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<h2 className="text-lg font-semibold break-all">
-						{trace.name ?? "Trace"}
-					</h2>
-					<LevelBadge level={trace.level} />
-					<Badge variant="outline" className="font-normal">
-						{trace.environment}
-					</Badge>
-					<Tags
-						tags={trace.tags}
-						onSelect={(tag) => go(["traces"], { q: fieldQuery("tag", tag) })}
-					/>
-				</div>
-				<div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
-					<Meta
-						icon={<Clock className="size-3.5 text-muted-foreground" />}
-						label="Start"
-					>
-						{formatDateTime(trace.timestamp)}
-					</Meta>
-					<Meta label="Latency">{formatDuration(trace.latencyMs)}</Meta>
-					<Meta
-						icon={<Coins className="size-3.5 text-muted-foreground" />}
-						label="Cost"
-					>
-						{formatCost(trace.totalCost)}
-					</Meta>
-					<Meta label="Tokens">
-						{formatNumber(trace.inputTokens)} →{" "}
+		<div className="flex flex-1 flex-col">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+				{back}
+				<h1 className="text-[28px] leading-tight font-semibold break-all">
+					{trace.name ?? "Trace"}
+				</h1>
+				<LevelMark level={trace.level} />
+			</div>
+			<section className="mt-3 flex flex-col border-y-2 border-line lg:flex-row">
+				<div className="grid grid-cols-2 gap-x-6 sm:flex sm:gap-x-0">
+					<Stat label="Duration">{formatDuration(trace.latencyMs)}</Stat>
+					{ttft !== null ? (
+						<Stat label="TTFT">{formatDuration(ttft)}</Stat>
+					) : null}
+					<Stat label="Cost">
+						<span className="text-cost">{formatCost(trace.totalCost)}</span>
+					</Stat>
+					<Stat label="Tokens">
+						{formatNumber(trace.inputTokens)}
+						<span className="mx-1.5 text-sm font-normal text-dim">in</span>
 						{formatNumber(trace.outputTokens)}
-					</Meta>
-					{trace.userId ? (
-						<Meta
-							icon={<User className="size-3.5 text-muted-foreground" />}
-							label="User"
-						>
+						<span className="ml-1.5 text-sm font-normal text-dim">out</span>
+					</Stat>
+				</div>
+				<div className="grid min-w-0 flex-1 grid-cols-2 content-center gap-x-6 gap-y-2 border-t border-line py-3 md:grid-cols-4 lg:grid-cols-2 lg:border-t-0 lg:pl-7 xl:grid-cols-4">
+					<Fact label="Start">{formatDateTime(trace.timestamp)}</Fact>
+					<Fact label="Environment">{trace.environment}</Fact>
+					<Fact label="User">
+						{trace.userId ? (
 							<button
 								type="button"
-								className="hover:underline"
+								className="text-volume hover:underline"
 								onClick={() =>
 									go(["traces"], {
 										q: fieldQuery("user", trace.userId as string),
@@ -377,46 +605,73 @@ export function TraceDetailView({ id }: { id: string }) {
 							>
 								{trace.userId}
 							</button>
-						</Meta>
-					) : null}
-					{trace.sessionId ? (
-						<Meta
-							icon={
-								<MessagesSquare className="size-3.5 text-muted-foreground" />
-							}
-							label="Session"
-						>
+						) : (
+							"–"
+						)}
+					</Fact>
+					<Fact label="Session">
+						{trace.sessionId ? (
 							<button
 								type="button"
-								className="hover:underline"
+								className="text-volume hover:underline"
 								onClick={() => go(["sessions", trace.sessionId as string])}
 							>
 								{trace.sessionId}
 							</button>
-						</Meta>
+						) : (
+							"–"
+						)}
+					</Fact>
+					<Fact label="Trace id">
+						<span className="font-mono text-[13px]">{trace.id}</span>
+					</Fact>
+					{trace.release ? <Fact label="Release">{trace.release}</Fact> : null}
+					{trace.version ? <Fact label="Version">{trace.version}</Fact> : null}
+					{trace.tags.length ? (
+						<Fact label="Tags">
+							<Tags
+								tags={trace.tags}
+								onSelect={(tag) =>
+									go(["traces"], { q: fieldQuery("tag", tag) })
+								}
+							/>
+						</Fact>
 					) : null}
-					{trace.release ? <Meta label="Release">{trace.release}</Meta> : null}
-					{trace.version ? <Meta label="Version">{trace.version}</Meta> : null}
-					<Meta label="Id">
-						<code className="text-xs">{trace.id}</code>
-					</Meta>
 				</div>
-			</Card>
-			<div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(280px,2fr)_3fr]">
-				<Card className="max-h-[75vh] overflow-y-auto px-2 py-2">
-					<TreePanel
+			</section>
+			<div
+				ref={split}
+				className="grid flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_16px_var(--inspector-width)]"
+				style={
+					{
+						"--inspector-width": `max(320px, min(${panel.width}px, calc(100% - 576px)))`,
+					} as CSSProperties
+				}
+			>
+				<div className="overflow-x-auto px-0.5 pt-4 xl:max-h-screen xl:overflow-y-auto xl:pr-3">
+					<Waterfall
 						trace={trace}
 						selected={observation ? observation.id : ROOT}
 						onSelect={select}
 					/>
-				</Card>
-				<Card className="max-h-[75vh] overflow-y-auto px-4">
+				</div>
+				<ResizeHandle
+					container={split}
+					width={panel.width}
+					min={320}
+					minRest={560}
+					onChange={panel.setWidth}
+					onCommit={panel.commit}
+					onReset={panel.reset}
+					label="Resize the details panel"
+				/>
+				<div className="min-w-0 pt-5 xl:max-h-screen xl:overflow-y-auto xl:pl-4">
 					{observation ? (
 						<ObservationPanel observation={observation} />
 					) : (
 						<TracePanel trace={trace} />
 					)}
-				</Card>
+				</div>
 			</div>
 		</div>
 	);

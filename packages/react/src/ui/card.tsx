@@ -1,40 +1,22 @@
 import type * as React from "react";
 import { cn } from "../lib/utils.js";
 
-export function Card({ className, ...props }: React.ComponentProps<"div">) {
+/** A raised board with a wide pixel frame. Use it for the one lead figure of a view. */
+export function Board({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
-			className={cn(
-				"flex flex-col gap-4 rounded-lg border border-border bg-card py-4 text-card-foreground shadow-xs",
-				className,
-			)}
+			className={cn("frame-wide bg-raise px-6 pt-4 pb-2", className)}
 			{...props}
 		/>
 	);
 }
 
-export function CardHeader({
+/** A section heading: a label, not a sentence. */
+export function SectionTitle({
 	className,
 	...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"h2">) {
 	return (
-		<div
-			className={cn("flex items-center justify-between gap-2 px-4", className)}
-			{...props}
-		/>
+		<h2 className={cn("text-[15px] font-semibold", className)} {...props} />
 	);
-}
-
-export function CardTitle({
-	className,
-	...props
-}: React.ComponentProps<"div">) {
-	return <div className={cn("text-sm font-semibold", className)} {...props} />;
-}
-
-export function CardContent({
-	className,
-	...props
-}: React.ComponentProps<"div">) {
-	return <div className={cn("px-4", className)} {...props} />;
 }

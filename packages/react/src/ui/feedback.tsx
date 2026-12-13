@@ -1,23 +1,32 @@
-import { AlertCircle, Inbox, Loader2 } from "lucide-react";
 import type * as React from "react";
+import { Glyph } from "../components/glyph.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "./button.js";
 
 export function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
-			className={cn("animate-pulse rounded-md bg-muted", className)}
+			className={cn("bg-raise motion-safe:animate-pulse", className)}
 			{...props}
 		/>
 	);
 }
 
+/** Three blocks that light in turn. */
 export function Spinner({ className }: { className?: string }) {
 	return (
-		<Loader2
-			className={cn("size-4 animate-spin text-muted-foreground", className)}
+		<output
 			aria-label="Loading"
-		/>
+			className={cn("inline-flex gap-0.5", className)}
+		>
+			{[0, 150, 300].map((delay) => (
+				<i
+					key={delay}
+					className="size-1.5 bg-ink-soft motion-safe:animate-pulse"
+					style={{ animationDelay: `${delay}ms` }}
+				/>
+			))}
+		</output>
 	);
 }
 
@@ -26,11 +35,10 @@ export function EmptyState({
 	children,
 }: { title: string; children?: React.ReactNode }) {
 	return (
-		<div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-			<Inbox className="size-8 text-muted-foreground" />
-			<div className="text-sm font-medium">{title}</div>
+		<div className="flex flex-col items-center gap-1.5 px-4 py-14 text-center">
+			<div className="font-pixel text-base">{title}</div>
 			{children ? (
-				<div className="max-w-md text-sm text-muted-foreground">{children}</div>
+				<div className="max-w-md text-sm text-dim">{children}</div>
 			) : null}
 		</div>
 	);
@@ -43,12 +51,12 @@ export function ErrorState({
 	return (
 		<div
 			role="alert"
-			className="flex items-center gap-3 rounded-lg border border-border bg-status-error-surface px-4 py-3 text-sm text-status-error"
+			className="flex items-center gap-3 border-y-2 border-line py-3 text-sm text-error"
 		>
-			<AlertCircle className="size-4 shrink-0" />
+			<Glyph name="error" />
 			<span className="flex-1">{message}</span>
 			{onRetry ? (
-				<Button variant="outline" size="sm" onClick={onRetry}>
+				<Button size="sm" onClick={onRetry}>
 					Retry
 				</Button>
 			) : null}

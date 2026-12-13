@@ -140,6 +140,60 @@ describe("parseOtlpExport", () => {
 		expect(spans[1]?.observation.type).toBe("TOOL");
 	});
 
+	test("reads AI SDK system instructions, tool calls, and time to first chunk", () => {
+		const { spans } = parseOtlpExport(
+			exportRequest([
+				span({
+					traceId: TRACE,
+					spanId: "00f067aa0ba902b7",
+					parentSpanId: "b7ad6b7169203331",
+					name: "chat gpt-4o",
+					startMs: 0,
+					endMs: 900,
+					attributes: {
+						"gen_ai.operation.name": "chat",
+						"gen_ai.request.model": "gpt-4o",
+						"gen_ai.system_instructions": JSON.stringify([
+							{ type: "text", content: "Be brief." },
+						]),
+						"gen_ai.input.messages": JSON.stringify([
+							{ role: "user", parts: [{ type: "text", content: "Hi" }] },
+						]),
+						"gen_ai.client.operation.time_to_first_chunk": 0.25,
+					},
+				}),
+				span({
+					traceId: TRACE,
+					spanId: "a3ce929d0e0e4736",
+					parentSpanId: "b7ad6b7169203331",
+					name: "execute_tool getWeather",
+					startMs: 900,
+					endMs: 950,
+					attributes: {
+						"gen_ai.operation.name": "execute_tool",
+						"gen_ai.tool.call.arguments": '{"city":"Oslo"}',
+						"gen_ai.tool.call.result": '{"tempC":4}',
+					},
+				}),
+			]),
+		);
+		const chat = spans[0]?.observation;
+		expect(chat?.input).toEqual([
+			{ role: "system", parts: [{ type: "text", content: "Be brief." }] },
+			{ role: "user", parts: [{ type: "text", content: "Hi" }] },
+		]);
+		expect(chat?.metadata?.attributes).toBeUndefined();
+		expect(
+			Date.parse(chat?.completionStartTime ?? "") -
+				Date.parse(chat?.startTime ?? ""),
+		).toBe(250);
+		expect(spans[1]?.observation).toMatchObject({
+			type: "TOOL",
+			input: { city: "Oslo" },
+			output: { tempC: 4 },
+		});
+	});
+
 	test("rejects spans without ids and accepts base64 ids", () => {
 		const base64Trace = Buffer.from(TRACE, "hex").toString("base64");
 		const base64Span = Buffer.from("b7ad6b7169203331", "hex").toString(
