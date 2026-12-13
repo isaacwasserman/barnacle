@@ -1,4 +1,4 @@
-<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/icon.svg" width="64" height="64" alt="">
+<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner.jpg" alt="Barnacle">
 
 # barnacle
 
