@@ -1,4 +1,7 @@
-<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner.jpg" alt="Barnacle">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-dark.png">
+  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-light.png" alt="Barnacle">
+</picture>
 
 # Barnacle
 
@@ -9,6 +12,11 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 - **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel` v4+) at your app. Only the base URL and key pair change.
 - **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or the host's better-auth session.
 - **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It has its own pixel style and fonts, and it needs no Tailwind or theme setup in your app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-dark.png">
+  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-light.png" alt="The Barnacle portal: a trace waterfall with the details of one generation">
+</picture>
 
 ## Usage
 
