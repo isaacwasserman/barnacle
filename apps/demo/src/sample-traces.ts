@@ -7,13 +7,13 @@ import {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const QUESTIONS = [
-	"How do I reset my password?",
-	"Can I change my billing email?",
-	"Why was my card declined?",
-	"Do you have an API for exports?",
+	"How do I rotate my API key?",
+	"Can I connect our own MCP server to the workspace agent?",
+	"Why did my usage-based invoice go up this month?",
+	"Do you support SSO with Okta?",
 ];
 
-/** Sends one support-agent trace: retrieval, a tool call, and a generation. */
+/** Sends one support-agent trace: an input guardrail, retrieval, a tool call, and a generation. */
 export async function supportTrace(options: {
 	userId: string;
 	sessionId: string;
@@ -33,6 +33,16 @@ export async function supportTrace(options: {
 				async (agent) => {
 					agent.update({ input: { question: options.question } });
 
+					const guardrail = startObservation(
+						"screen-input",
+						{ input: { text: options.question } },
+						{ asType: "guardrail" },
+					);
+					await sleep(6);
+					guardrail
+						.update({ output: { flagged: false, categories: [] } })
+						.end();
+
 					const retrieval = startObservation(
 						"search-docs",
 						{ input: { query: options.question } },
@@ -41,7 +51,10 @@ export async function supportTrace(options: {
 					await sleep(15);
 					retrieval
 						.update({
-							output: [{ id: "kb-12", title: "Account settings", score: 0.82 }],
+							output: [
+								{ id: "kb-12", title: "Workspace settings", score: 0.86 },
+								{ id: "kb-48", title: "API keys and MCP servers", score: 0.79 },
+							],
 						})
 						.end();
 
@@ -64,13 +77,15 @@ export async function supportTrace(options: {
 						});
 						return;
 					}
-					tool.update({ output: { plan: "pro", status: "active" } }).end();
+					tool
+						.update({ output: { plan: "team", seats: 14, status: "active" } })
+						.end();
 
 					const generation = startObservation(
 						"answer",
 						{
-							model: "gpt-4o-mini",
-							modelParameters: { temperature: 0.2, max_tokens: 512 },
+							model: "claude-haiku-5-5",
+							modelParameters: { effort: "low", max_tokens: 1024 },
 							input: [
 								{ role: "system", content: "You are a helpful support agent." },
 								{ role: "user", content: options.question },
@@ -79,7 +94,7 @@ export async function supportTrace(options: {
 						{ asType: "generation" },
 					);
 					await sleep(25);
-					const answer = `Here is how to handle "${options.question}": open Settings, then Account.`;
+					const answer = `Here is how to handle "${options.question}": open Settings, then Workspace.`;
 					generation
 						.update({
 							output: { role: "assistant", content: answer },

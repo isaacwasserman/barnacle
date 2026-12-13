@@ -16,7 +16,11 @@ beforeAll(async () => {
 	app = await createApp({
 		canAccess: (user) => user.email === "viewer@example.com",
 		modelPrices: [
-			{ match: "gpt-4o-mini", inputPerToken: 0.15e-6, outputPerToken: 0.6e-6 },
+			{
+				match: "claude-haiku-5-5",
+				inputPerToken: 0.1e-6,
+				outputPerToken: 0.5e-6,
+			},
 		],
 	});
 	server = Bun.serve({ port: 0, fetch: (request) => app.fetch(request) });
@@ -73,7 +77,7 @@ test("the official Langfuse SDK sends traces that the read API shows", async () 
 		sessionId: "chat-1",
 		environment: "e2e",
 		level: "DEFAULT",
-		observationCount: 4,
+		observationCount: 5,
 		tags: ["support", "demo"],
 	});
 	expect(ok.inputPreview).toContain("How do I reset my password?");
@@ -87,12 +91,13 @@ test("the official Langfuse SDK sends traces that the read API shows", async () 
 		detail.body.observations.map((o: any) => [o.name, o]),
 	);
 	expect(byName["support-agent"].type).toBe("AGENT");
+	expect(byName["screen-input"].type).toBe("GUARDRAIL");
 	expect(byName["search-docs"].type).toBe("RETRIEVER");
 	expect(byName["lookup-account"].type).toBe("TOOL");
 	expect(byName.answer).toMatchObject({
 		type: "GENERATION",
-		model: "gpt-4o-mini",
-		modelParameters: { temperature: 0.2, max_tokens: 512 },
+		model: "claude-haiku-5-5",
+		modelParameters: { effort: "low", max_tokens: 1024 },
 		parentObservationId: byName["support-agent"].id,
 		inputTokens: 147,
 		outputTokens: 48,
@@ -101,7 +106,7 @@ test("the official Langfuse SDK sends traces that the read API shows", async () 
 		role: "user",
 		content: "How do I reset my password?",
 	});
-	expect(byName.answer.totalCost).toBeCloseTo(147 * 0.15e-6 + 48 * 0.6e-6, 12);
+	expect(byName.answer.totalCost).toBeCloseTo(147 * 0.1e-6 + 48 * 0.5e-6, 12);
 	expect(detail.body.totalCost).toBeCloseTo(byName.answer.totalCost, 12);
 
 	const failedDetail = await read(`/api/public/v2/traces/${failed.id}`);
@@ -157,7 +162,7 @@ test("Langfuse's own API client reads observations, metrics, and projects", asyn
 	expect(generations.data).toHaveLength(5);
 	expect(generations.data[0]).toMatchObject({
 		type: "GENERATION",
-		model: "gpt-4o-mini",
+		model: "claude-haiku-5-5",
 		projectId: "barnacle",
 	});
 	const next = await api.observations.getMany({
@@ -189,7 +194,7 @@ test("Langfuse's own API client reads observations, metrics, and projects", asyn
 	});
 	expect(metrics.data).toEqual([
 		expect.objectContaining({
-			providedModelName: "gpt-4o-mini",
+			providedModelName: "claude-haiku-5-5",
 			count_count: allGenerations.data.length,
 		}),
 	]);
