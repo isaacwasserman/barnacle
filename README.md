@@ -136,6 +136,46 @@ process.on("SIGTERM", async () => {
 
 ### 5. Send traces
 
+Choose the setup by where your AI calls run.
+
+#### From the same server (recommended)
+
+If your app runs on the same server process as Barnacle (which is the recommended way to use it), use `createInProcessSpanExporter` from `@barnacle/core/otel`. This OpenTelemetry span exporter gives each batch of spans directly to the handler, in memory, rather than sending it over the network:
+
+- No HTTP request leaves the process, so export does not depend on DNS, TLS certificates, or a public base URL.
+- No `LANGFUSE_*` environment variables are necessary. The exporter uses the key pair you gave to `createBarnacle`.
+- Spans go through the same authentication, size limit, and ingestion mode as spans from a remote SDK.
+
+```sh
+npm install ai @ai-sdk/otel @opentelemetry/sdk-node @opentelemetry/sdk-trace-base @opentelemetry/core @opentelemetry/otlp-transformer
+```
+
+```ts
+// instrumentation.ts
+import { createInProcessSpanExporter } from "@barnacle/core/otel";
+import { OpenTelemetry } from "@ai-sdk/otel";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { registerTelemetry } from "ai";
+import { barnacle } from "./barnacle";
+
+const exporter = createInProcessSpanExporter({
+  handler: barnacle.createHandler({ basePath: "/api/observability" }),
+  basePath: "/api/observability",
+  apiKey: { publicKey: process.env.LANGFUSE_PUBLIC_KEY!, secretKey: process.env.LANGFUSE_SECRET_KEY! },
+});
+
+const sdk = new NodeSDK({
+  spanProcessors: [new BatchSpanProcessor(exporter)],
+});
+
+sdk.start();
+
+registerTelemetry(new OpenTelemetry());
+```
+
+#### From a different server (Langfuse compatible)
+
 Instrument your application using the Langfuse SDK, the same way you would for Langfuse Cloud. Simply set the base URL to your Barnacle mount path.
 
 Below is an example using the Vercel AI SDK. Find more examples in the [Langfuse Documentation](https://langfuse.com/docs/observability/sdk/instrumentation).
@@ -276,7 +316,7 @@ This is a [Bun](https://bun.sh) workspace monorepo.
 
 | Package | Description |
 | --- | --- |
-| [`@barnacle/core`](https://github.com/isaacwasserman/barnacle/tree/main/packages/core) | The service (`.`), the typed client (`/client`), and the SQL migrations (`/migrations/*`). |
+| [`@barnacle/core`](https://github.com/isaacwasserman/barnacle/tree/main/packages/core) | The service (`.`), the typed client (`/client`), the in-process span exporter (`/otel`), and the SQL migrations (`/migrations/*`). |
 | [`@barnacle/drizzle`](https://github.com/isaacwasserman/barnacle/tree/main/packages/drizzle) | The Drizzle schema (`generateBarnacleSchema`). |
 | [`@barnacle/react`](https://github.com/isaacwasserman/barnacle/tree/main/packages/react) | The React viewer (`ObservabilityPortal`) and its styles (`/styles.css`, `/theme.css`, `/theme-vars.css`). |
 | [`apps/demo`](https://github.com/isaacwasserman/barnacle/tree/main/apps/demo) | A reference host: better-auth, bun:sqlite, and the viewer. Its tests send traces with the real Langfuse SDK. |
