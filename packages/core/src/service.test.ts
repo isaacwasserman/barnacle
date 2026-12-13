@@ -795,6 +795,15 @@ describe("aliases", () => {
 		);
 	});
 
+	test("alias candidates skip blobs and the end of long strings", () => {
+		const blob = `${"QUJD".repeat(400)}+id-1/${"QUJD".repeat(400)}`;
+		const late = `${"word ".repeat(20_000)}id-2`;
+		const candidates = aliasCandidates({ blob, late, short: "see id-3" });
+		expect(candidates.has("id-1")).toBe(false);
+		expect(candidates.has("id-2")).toBe(false);
+		expect(candidates.has("id-3")).toBe(true);
+	});
+
 	test("a target matches a whole token, not part of one", async () => {
 		const { service, handler } = await seeded();
 		await service.registerAlias({ target: "user", alias: "Part" });

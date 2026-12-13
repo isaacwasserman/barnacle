@@ -1,3 +1,4 @@
+import { type SqlBool, sql } from "kysely";
 import { z } from "zod";
 import { incoming } from "./ingest.js";
 import { type Dialect, readJsonRecord, writeJson } from "./sql.js";
@@ -89,17 +90,22 @@ export const MAX_ALIASES_PER_DETAIL = 100;
 const IN_CHUNK = 2000;
 const SEPARATORS = /[^\p{L}\p{N}_.@-]+/u;
 const EDGE_PUNCTUATION = /^[_.@-]+|[_.@-]+$/g;
+const MAX_SCANNED_CHARS = 64 * 1024;
+const BLOB_MIN_CHARS = 1024;
 
 /**
  * The strings that could be alias targets in `value`: each string and object
  * key, and each token in them. A token is a run of letters, digits, and
- * `_.@-`, so ids, emails, and slugs are tokens.
+ * `_.@-`, so ids, emails, and slugs are tokens. It skips blobs (long strings
+ * with no whitespace, such as base64) and reads only the start of long strings.
  */
 export function aliasCandidates(value: unknown): Set<string> {
 	const found = new Set<string>();
 	const addText = (text: string) => {
 		if (text.length <= MAX_TARGET_LENGTH) found.add(text);
-		for (const token of text.split(SEPARATORS)) {
+		const head = text.slice(0, MAX_SCANNED_CHARS);
+		if (head.length >= BLOB_MIN_CHARS && !/\s/.test(head)) return;
+		for (const token of head.split(SEPARATORS)) {
 			if (!token || token.length > MAX_TARGET_LENGTH) continue;
 			found.add(token);
 			found.add(token.replace(EDGE_PUNCTUATION, ""));
@@ -129,16 +135,28 @@ export async function aliasesIn(
 	value: unknown,
 ): Promise<Alias[]> {
 	const candidates = [...aliasCandidates(value)];
-	const rows: AliasRow[] = [];
-	// One chunk at a time, so a large trace holds one connection, not the pool.
-	for (let i = 0; i < candidates.length; i += IN_CHUNK)
-		rows.push(
-			...(await db
-				.selectFrom("aliases")
-				.selectAll()
-				.where("target", "in", candidates.slice(i, i + IN_CHUNK))
-				.execute()),
-		);
+	if (!candidates.length) return [];
+	const target = sql.ref("aliases.target");
+	const query = db.selectFrom("aliases").selectAll();
+	let rows: AliasRow[] = [];
+	if (dialect === "pg")
+		rows = await query
+			.where(sql<SqlBool>`${target} = any(${candidates}::text[])`)
+			.execute();
+	else if (dialect === "sqlite")
+		rows = await query
+			.where(
+				sql<SqlBool>`${target} in (select value from json_each(${JSON.stringify(candidates)}))`,
+			)
+			.execute();
+	// MySQL: one chunk at a time, so a large trace holds one connection, not the pool.
+	else
+		for (let i = 0; i < candidates.length; i += IN_CHUNK)
+			rows.push(
+				...(await query
+					.where("target", "in", candidates.slice(i, i + IN_CHUNK))
+					.execute()),
+			);
 	return rows
 		.sort(
 			(a, b) =>

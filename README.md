@@ -273,7 +273,7 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
 
-Lists return `{ data, meta: { page, limit, totalItems, totalPages }, aliases }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable). A list's `aliases` are the [aliases](#aliases) whose target is an id in `data` (trace id and name, user id, session id). `GET /traces/:id` and `GET /sessions/:id` also return `aliases`: those whose target is in any text of their traces or observations, inputs and outputs included. They return at most 100, longest target first.
+Lists return `{ data, meta: { page, limit, totalItems, totalPages }, aliases }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable). A list's `aliases` are the [aliases](#aliases) whose target is an id in `data` (trace id and name, user id, session id). `GET /traces/:id` also returns `aliases`: those whose target is a token or a whole string value in the trace or its observations, inputs and outputs included. `GET /sessions/:id` does the same for its traces. They return at most 100, longest target first.
 
 ### Typed client
 
@@ -305,7 +305,7 @@ await barnacle.registerAlias({
 });
 ```
 
-A second call with the same `target` replaces its alias, URL, and metadata. The portal shows `Ada Lovelace (8f14e45f-…)` wherever the target appears: ids, inputs, outputs, and metadata. The alias is underlined. Hover shows `metadata`, and a click opens `url` in a new tab.
+A second call with the same `target` replaces its alias, URL, and metadata. A target has at most 255 characters. It matches a whole token (a run of letters, digits, and `_.@-`) or a whole string value, so `user-1` does not match inside `user-10`. Barnacle skips blobs (strings of 1 KB or more with no whitespace, such as base64) and reads only the first 64 KB of each string. The portal shows `Ada Lovelace (8f14e45f-…)` wherever the target appears: ids, inputs, outputs, and metadata. The alias is underlined. Hover shows `metadata`, and a click opens `url` in a new tab.
 
 ## Retention
 
