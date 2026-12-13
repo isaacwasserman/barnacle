@@ -5,6 +5,7 @@ import {
 	defineService,
 } from "futonic";
 import { z } from "zod";
+import { type AliasInput, registerAlias } from "./aliases.js";
 import { createBarnacleEndpoints } from "./endpoints/index.js";
 import {
 	type DrainOptions,
@@ -48,6 +49,7 @@ export type {
 	TraceSummary,
 	UserSummary,
 } from "./dto.js";
+export type { Alias, AliasInput } from "./aliases.js";
 export type { Condition } from "./conditions.js";
 export type { MetricsQuery, MetricsRow } from "./metrics.js";
 export type { BarnacleSchema } from "./schema.js";
@@ -102,6 +104,9 @@ export const barnacleServiceDefinition = defineService({
 		drainIngestion: define((options: DrainOptions, svc) => drain(svc, options)),
 		processIngestQueueBatch: define(async (_: undefined, svc) =>
 			processQueueBatch(svc),
+		),
+		registerAlias: define((input: AliasInput, svc) =>
+			registerAlias(svc, input),
 		),
 		/** Deletes traces (and their observations) that started before `before`. */
 		deleteTracesBefore: define(async (input: { before: Date }, { db }) => {
@@ -190,6 +195,14 @@ export function createBarnacle(options: BarnacleArgs) {
 						: handler.handle(request),
 			};
 		},
+		/**
+		 * Gives `target` (a user id, for example) a readable `alias`. The portal
+		 * shows the alias wherever the target appears in trace data, links it to
+		 * `url`, and shows `metadata` on hover. A second call for the same target
+		 * replaces its alias.
+		 */
+		registerAlias: (input: AliasInput) =>
+			service.serviceMethods.registerAlias(input),
 		ingestion: {
 			/**
 			 * Writes buffered spans (`buffer` mode) or queued spans (`queue` mode)

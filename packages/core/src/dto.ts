@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type Alias, aliasSchema } from "./aliases.js";
 import {
 	type Dialect,
 	parseCost,
@@ -76,6 +77,7 @@ export const traceDetailSchema = traceSummarySchema
 		output: z.unknown(),
 		metadata: z.record(z.string(), z.unknown()).nullable(),
 		observations: z.array(observationSchema),
+		aliases: z.array(aliasSchema),
 	});
 
 export const sessionSummarySchema = z.object({
@@ -96,6 +98,7 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
 			.omit({ inputPreview: true, outputPreview: true })
 			.extend({ input: z.unknown(), output: z.unknown() }),
 	),
+	aliases: z.array(aliasSchema),
 });
 
 export const userSummarySchema = z.object({
@@ -123,7 +126,8 @@ export type PageMeta = {
 	totalItems: number;
 	totalPages: number;
 };
-export type Page<T> = { data: T[]; meta: PageMeta };
+/** `aliases` holds the aliases of ids in `data`. */
+export type Page<T> = { data: T[]; meta: PageMeta; aliases: Alias[] };
 
 const PREVIEW_LENGTH = 240;
 
@@ -179,11 +183,13 @@ export function toTraceDetail(
 	dialect: Dialect,
 	row: TraceRow,
 	observations: ObservationRow[],
+	aliases: Alias[],
 ): TraceDetail {
 	return {
 		...toTraceWithIo(dialect, row),
 		metadata: readJsonRecord(dialect, row.metadata),
 		observations: observations.map((o) => toObservation(dialect, o)),
+		aliases,
 	};
 }
 

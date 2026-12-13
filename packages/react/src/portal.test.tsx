@@ -79,6 +79,7 @@ const responses: Record<string, unknown> = {
 			},
 		],
 		meta: { page: 1, limit: 50, totalItems: 1, totalPages: 1 },
+		aliases: [],
 	},
 	[`/api/obs/api/public/v2/traces/${TRACE_ID}`]: {
 		...base,
@@ -88,6 +89,31 @@ const responses: Record<string, unknown> = {
 		observations: [
 			observation("a1", null, "agent-run", "AGENT"),
 			observation("g1", "a1", "llm-call", "GENERATION"),
+		],
+		aliases: [],
+	},
+	"/api/obs/api/public/v2/users": {
+		data: [
+			{
+				id: "user-a",
+				traceCount: 1,
+				sessionCount: 1,
+				firstSeen: "2026-01-01T00:00:00.000Z",
+				lastSeen: "2026-01-01T00:00:02.000Z",
+				totalTokens: 15,
+				totalCost: 0.0012,
+				errorCount: 0,
+			},
+		],
+		meta: { page: 1, limit: 50, totalItems: 1, totalPages: 1 },
+		aliases: [
+			{
+				id: "alias-1",
+				target: "user-a",
+				alias: "Ada",
+				url: "https://example.com/users/a",
+				metadata: { plan: "pro" },
+			},
 		],
 	},
 };
@@ -157,5 +183,40 @@ test("renders the trace list and opens a trace", async () => {
 	await settle();
 	expect(container.textContent).toContain("gpt-4o");
 	expect(container.textContent).toContain("It ships today.");
+	await act(async () => root.unmount());
+});
+
+test("shows an alias with its target, metadata on hover, and its URL on click", async () => {
+	window.location.hash = "#/users";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	expect(container.textContent).toContain("Ada (user-a)");
+
+	const link = container.querySelector('[role="link"]') as HTMLElement;
+	await act(async () =>
+		link.parentElement?.dispatchEvent(
+			new MouseEvent("mouseover", { bubbles: true }),
+		),
+	);
+	expect(container.querySelector('[role="tooltip"]')?.textContent).toContain(
+		"pro",
+	);
+
+	const opened: unknown[] = [];
+	const realOpen = window.open;
+	window.open = ((...args: unknown[]) => {
+		opened.push(args[0]);
+		return null;
+	}) as typeof window.open;
+	const hash = window.location.hash;
+	await act(async () => link.click());
+	window.open = realOpen;
+	expect(opened).toEqual(["https://example.com/users/a"]);
+	expect(window.location.hash).toBe(hash);
 	await act(async () => root.unmount());
 });

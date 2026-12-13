@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../lib/utils.js";
+import { AliasText } from "./alias.js";
 
 function Primitive({ value }: { value: unknown }) {
 	if (value === null)
@@ -8,7 +9,7 @@ function Primitive({ value }: { value: unknown }) {
 	if (typeof value === "string")
 		return (
 			<span className="break-all whitespace-pre-wrap text-type-event">
-				"{value}"
+				"<AliasText text={value} />"
 			</span>
 		);
 	if (typeof value === "number")

@@ -9,6 +9,7 @@ import {
 	User,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { AliasProvider, AliasText } from "../components/alias.js";
 import {
 	LevelBadge,
 	Tags,
@@ -115,7 +116,7 @@ function TreePanel({
 				>
 					<Hash className="size-3.5 text-muted-foreground" aria-hidden />
 					<span className="flex-1 truncate font-medium">
-						{trace.name ?? "Trace"}
+						{trace.name ? <AliasText text={trace.name} /> : "Trace"}
 					</span>
 					<span className="text-xs text-muted-foreground tabular-nums">
 						{formatDuration(trace.latencyMs)}
@@ -327,97 +328,103 @@ export function TraceDetailView({ id }: { id: string }) {
 	const observation = trace.observations.find((o) => o.id === selected);
 
 	return (
-		<div className="flex flex-col gap-3">
-			{back}
-			<Card className="gap-3 px-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<h2 className="text-lg font-semibold break-all">
-						{trace.name ?? "Trace"}
-					</h2>
-					<LevelBadge level={trace.level} />
-					<Badge variant="outline" className="font-normal">
-						{trace.environment}
-					</Badge>
-					<Tags
-						tags={trace.tags}
-						onSelect={(tag) => go(["traces"], { q: fieldQuery("tag", tag) })}
-					/>
-				</div>
-				<div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
-					<Meta
-						icon={<Clock className="size-3.5 text-muted-foreground" />}
-						label="Start"
-					>
-						{formatDateTime(trace.timestamp)}
-					</Meta>
-					<Meta label="Latency">{formatDuration(trace.latencyMs)}</Meta>
-					<Meta
-						icon={<Coins className="size-3.5 text-muted-foreground" />}
-						label="Cost"
-					>
-						{formatCost(trace.totalCost)}
-					</Meta>
-					<Meta label="Tokens">
-						{formatNumber(trace.inputTokens)} →{" "}
-						{formatNumber(trace.outputTokens)}
-					</Meta>
-					{trace.userId ? (
+		<AliasProvider aliases={trace.aliases}>
+			<div className="flex flex-col gap-3">
+				{back}
+				<Card className="gap-3 px-4">
+					<div className="flex flex-wrap items-center gap-2">
+						<h2 className="text-lg font-semibold break-all">
+							{trace.name ? <AliasText text={trace.name} /> : "Trace"}
+						</h2>
+						<LevelBadge level={trace.level} />
+						<Badge variant="outline" className="font-normal">
+							{trace.environment}
+						</Badge>
+						<Tags
+							tags={trace.tags}
+							onSelect={(tag) => go(["traces"], { q: fieldQuery("tag", tag) })}
+						/>
+					</div>
+					<div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
 						<Meta
-							icon={<User className="size-3.5 text-muted-foreground" />}
-							label="User"
+							icon={<Clock className="size-3.5 text-muted-foreground" />}
+							label="Start"
 						>
-							<button
-								type="button"
-								className="hover:underline"
-								onClick={() =>
-									go(["traces"], {
-										q: fieldQuery("user", trace.userId as string),
-									})
+							{formatDateTime(trace.timestamp)}
+						</Meta>
+						<Meta label="Latency">{formatDuration(trace.latencyMs)}</Meta>
+						<Meta
+							icon={<Coins className="size-3.5 text-muted-foreground" />}
+							label="Cost"
+						>
+							{formatCost(trace.totalCost)}
+						</Meta>
+						<Meta label="Tokens">
+							{formatNumber(trace.inputTokens)} →{" "}
+							{formatNumber(trace.outputTokens)}
+						</Meta>
+						{trace.userId ? (
+							<Meta
+								icon={<User className="size-3.5 text-muted-foreground" />}
+								label="User"
+							>
+								<button
+									type="button"
+									className="hover:underline"
+									onClick={() =>
+										go(["traces"], {
+											q: fieldQuery("user", trace.userId as string),
+										})
+									}
+								>
+									<AliasText text={trace.userId} />
+								</button>
+							</Meta>
+						) : null}
+						{trace.sessionId ? (
+							<Meta
+								icon={
+									<MessagesSquare className="size-3.5 text-muted-foreground" />
 								}
+								label="Session"
 							>
-								{trace.userId}
-							</button>
+								<button
+									type="button"
+									className="hover:underline"
+									onClick={() => go(["sessions", trace.sessionId as string])}
+								>
+									<AliasText text={trace.sessionId} />
+								</button>
+							</Meta>
+						) : null}
+						{trace.release ? (
+							<Meta label="Release">{trace.release}</Meta>
+						) : null}
+						{trace.version ? (
+							<Meta label="Version">{trace.version}</Meta>
+						) : null}
+						<Meta label="Id">
+							<code className="text-xs">{trace.id}</code>
 						</Meta>
-					) : null}
-					{trace.sessionId ? (
-						<Meta
-							icon={
-								<MessagesSquare className="size-3.5 text-muted-foreground" />
-							}
-							label="Session"
-						>
-							<button
-								type="button"
-								className="hover:underline"
-								onClick={() => go(["sessions", trace.sessionId as string])}
-							>
-								{trace.sessionId}
-							</button>
-						</Meta>
-					) : null}
-					{trace.release ? <Meta label="Release">{trace.release}</Meta> : null}
-					{trace.version ? <Meta label="Version">{trace.version}</Meta> : null}
-					<Meta label="Id">
-						<code className="text-xs">{trace.id}</code>
-					</Meta>
+					</div>
+				</Card>
+				<div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(280px,2fr)_3fr]">
+					<Card className="max-h-[75vh] overflow-y-auto px-2 py-2">
+						<TreePanel
+							trace={trace}
+							selected={observation ? observation.id : ROOT}
+							onSelect={select}
+						/>
+					</Card>
+					<Card className="max-h-[75vh] overflow-y-auto px-4">
+						{observation ? (
+							<ObservationPanel observation={observation} />
+						) : (
+							<TracePanel trace={trace} />
+						)}
+					</Card>
 				</div>
-			</Card>
-			<div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(280px,2fr)_3fr]">
-				<Card className="max-h-[75vh] overflow-y-auto px-2 py-2">
-					<TreePanel
-						trace={trace}
-						selected={observation ? observation.id : ROOT}
-						onSelect={select}
-					/>
-				</Card>
-				<Card className="max-h-[75vh] overflow-y-auto px-4">
-					{observation ? (
-						<ObservationPanel observation={observation} />
-					) : (
-						<TracePanel trace={trace} />
-					)}
-				</Card>
 			</div>
-		</div>
+		</AliasProvider>
 	);
 }

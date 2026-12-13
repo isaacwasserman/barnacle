@@ -300,7 +300,7 @@ const snakeCase = (name: string) =>
  * The incoming value of a column in an upsert. It is raw SQL because futonic's
  * table-prefix plugin would rename a `excluded` table reference.
  */
-function incoming(dialect: Dialect, column: string) {
+export function incoming(dialect: Dialect, column: string) {
 	const name = snakeCase(column);
 	return dialect === "mysql"
 		? sql.raw(`values(\`${name}\`)`)

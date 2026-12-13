@@ -21,6 +21,20 @@ const app = await createApp({
 	],
 });
 
+const SAMPLE_USERS = [
+	["user-1", "Ada Lovelace", "pro"],
+	["user-2", "Grace Hopper", "team"],
+	["user-3", "Alan Turing", "free"],
+] as const;
+for (const [target, alias, plan] of SAMPLE_USERS) {
+	await app.barnacle.registerAlias({
+		target,
+		alias,
+		url: `https://example.com/admin/users/${target}`,
+		metadata: { plan },
+	});
+}
+
 const server = Bun.serve({
 	port,
 	routes: { "/": ui },

@@ -88,6 +88,17 @@ export const barnacleSchema = {
 			},
 			indexes: [{ columns: ["createdAt"] }],
 		},
+		aliases: {
+			name: "aliases",
+			columns: {
+				id: { type: "string", primaryKey: true },
+				target: { type: "string" },
+				alias: { type: "string" },
+				url: { type: "string", optional: true },
+				metadata: { type: "json", optional: true },
+			},
+			indexes: [{ columns: ["target"], unique: true }],
+		},
 	},
 } satisfies ServiceDBSchema;
 

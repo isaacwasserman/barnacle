@@ -4,6 +4,7 @@ import { cn } from "../lib/utils.js";
 import { Badge } from "../ui/badge.js";
 import { Button } from "../ui/button.js";
 import { SegmentedTabs } from "../ui/tabs.js";
+import { AliasText } from "./alias.js";
 import { JsonView } from "./json-view.js";
 
 type ChatMessage = {
@@ -97,7 +98,7 @@ function Messages({ messages }: { messages: ChatMessage[] }) {
 						</div>
 						{text ? (
 							<div className="text-sm break-words whitespace-pre-wrap">
-								{text}
+								<AliasText text={text} />
 							</div>
 						) : null}
 						{rest ? <JsonView value={rest} defaultDepth={1} /> : null}
@@ -170,7 +171,9 @@ export function IoView({
 				{empty ? (
 					<div className="text-sm text-muted-foreground">{emptyText}</div>
 				) : typeof value === "string" ? (
-					<div className="text-sm break-words whitespace-pre-wrap">{value}</div>
+					<div className="text-sm break-words whitespace-pre-wrap">
+						<AliasText text={value} />
+					</div>
 				) : mode === "json" ? (
 					<pre className="overflow-x-auto text-xs leading-5">
 						{JSON.stringify(value, null, 2)}
