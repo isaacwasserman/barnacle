@@ -31,7 +31,7 @@
 		"@modelcontextprotocol/server": "2.5.0",
 		"@standard-schema/spec": "^1.1.0",
 		"better-call": "^2.0.5",
-		"futonic": "0.2.1-canary.3f0be12",
+		"futonic": "0.3.0",
 		"kysely": "^0.29.3",
 		"liqe": "^3.8.7",
 		"zod": "^4.4.3"

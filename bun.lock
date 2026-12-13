@@ -64,7 +64,7 @@
         "@modelcontextprotocol/server": "2.5.0",
         "@standard-schema/spec": "^1.1.0",
         "better-call": "^2.0.5",
-        "futonic": "0.2.1-canary.3f0be12",
+        "futonic": "0.3.0",
         "kysely": "^0.29.3",
         "liqe": "^3.8.7",
         "zod": "^4.4.3",
@@ -92,8 +92,8 @@
       "name": "@barnacle/drizzle",
       "version": "0.1.0",
       "dependencies": {
-        "@barnacle/core": "workspace:*",
-        "futonic": "0.2.1-canary.3f0be12",
+        "@barnacle/core": "^0.1.0",
+        "futonic": "0.3.0",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -672,7 +672,7 @@
 
     "function-bind": ["function-bind@1.1.2", "", {}, "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA=="],
 
-    "futonic": ["futonic@0.2.1-canary.3f0be12", "", { "dependencies": { "@better-fetch/fetch": "^1.3.1", "@standard-community/standard-json": "^0.3.5", "@standard-schema/spec": "^1.1.0", "files-sdk": "^2.2.1", "openapi-types": "^12.1.3" }, "peerDependencies": { "@aws-sdk/client-s3": ">=3.0.0", "@aws-sdk/lib-storage": ">=3.0.0", "@aws-sdk/s3-presigned-post": ">=3.0.0", "@aws-sdk/s3-request-presigner": ">=3.0.0", "better-call": ">=2.0.0", "better-sqlite3": ">=9.0.0", "drizzle-orm": "*", "kysely": ">=0.29.0", "mysql2": "*", "pg": "*" }, "optionalPeers": ["@aws-sdk/client-s3", "@aws-sdk/lib-storage", "@aws-sdk/s3-presigned-post", "@aws-sdk/s3-request-presigner", "better-sqlite3", "drizzle-orm", "mysql2", "pg"] }, "sha512-ixbbCVXgK0GfeW4JmrCygKNd0ieouGS1HIQcUAn+P46utVbaDXbdsU3EXCyaUrgsGP4NqpiPRFof27XgzC++mA=="],
+    "futonic": ["futonic@0.3.0", "", { "dependencies": { "@better-fetch/fetch": "^1.3.1", "@standard-community/standard-json": "^0.3.5", "@standard-schema/spec": "^1.1.0", "files-sdk": "^2.2.1", "openapi-types": "^12.1.3" }, "peerDependencies": { "@aws-sdk/client-s3": ">=3.0.0", "@aws-sdk/lib-storage": ">=3.0.0", "@aws-sdk/s3-presigned-post": ">=3.0.0", "@aws-sdk/s3-request-presigner": ">=3.0.0", "better-call": ">=2.0.0", "better-sqlite3": ">=9.0.0", "drizzle-orm": "*", "kysely": ">=0.29.0", "mysql2": "*", "pg": "*" }, "optionalPeers": ["@aws-sdk/client-s3", "@aws-sdk/lib-storage", "@aws-sdk/s3-presigned-post", "@aws-sdk/s3-request-presigner", "better-sqlite3", "drizzle-orm", "mysql2", "pg"] }, "sha512-g8KGU25EphT2Ie4tYgH7+eQYwSVV95osJNSnM/9KN2mdP4CNOjblQUqcas6w5om5GwR8mQELTaOF2eZJwFBbSg=="],
 
     "get-caller-file": ["get-caller-file@2.0.5", "", {}, "sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg=="],
 

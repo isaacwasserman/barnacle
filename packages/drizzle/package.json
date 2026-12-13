@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@barnacle/core": "^0.1.0",
-		"futonic": "0.2.1-canary.3f0be12"
+		"futonic": "0.3.0"
 	},
 	"devDependencies": {
 		"@types/bun": "latest",
