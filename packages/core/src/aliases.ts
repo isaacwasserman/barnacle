@@ -1,8 +1,11 @@
-import { type ExpressionBuilder, type SqlBool, sql } from "kysely";
+import { type SqlBool, sql } from "kysely";
 import { z } from "zod";
 import { incoming } from "./ingest.js";
-import { type Dialect, jsonText, readJsonRecord, writeJson } from "./sql.js";
+import { type Dialect, readJsonRecord, writeJson } from "./sql.js";
 import type { DBTables, Db, SvcCtx } from "./types.js";
+
+/** The longest target: the width of the `target` column in MySQL. */
+export const MAX_TARGET_LENGTH = 255;
 
 export const aliasSchema = z.object({
 	id: z.string(),
@@ -16,7 +19,7 @@ export const aliasSchema = z.object({
 export type Alias = z.infer<typeof aliasSchema>;
 
 export const aliasInputSchema = z.object({
-	target: z.string().min(1),
+	target: z.string().min(1).max(MAX_TARGET_LENGTH),
 	alias: z.string().min(1),
 	url: z.string().nullish(),
 	metadata: z.record(z.string(), z.unknown()).nullish(),
@@ -82,88 +85,83 @@ export async function aliasesOf(
 	return rows.map((row) => toAlias(dialect, row));
 }
 
-type Haystack = Parameters<typeof jsonText>[1];
-
-function containsTarget(dialect: Dialect, haystack: Haystack) {
-	const text = sql`coalesce(${jsonText(dialect, haystack)}, '')`;
-	const target = sql.ref("aliases.target");
-	return dialect === "pg"
-		? sql<SqlBool>`strpos(${text}, ${target}) > 0`
-		: sql<SqlBool>`instr(${text}, ${target}) > 0`;
-}
-
-const TRACE_TEXT = [
-	"id",
-	"name",
-	"userId",
-	"sessionId",
-	"release",
-	"version",
-	"tags",
-	"metadata",
-	"input",
-	"output",
-] as const;
-
-const OBSERVATION_TEXT = [
-	"name",
-	"statusMessage",
-	"model",
-	"metadata",
-	"input",
-	"output",
-] as const;
-
 export const MAX_ALIASES_PER_DETAIL = 100;
 
+const IN_CHUNK = 2000;
+const SEPARATORS = /[^\p{L}\p{N}_.@-]+/u;
+const EDGE_PUNCTUATION = /^[_.@-]+|[_.@-]+$/g;
+const MAX_SCANNED_CHARS = 64 * 1024;
+const BLOB_MIN_CHARS = 1024;
+
 /**
- * Aliases whose target appears in the text of these traces or their
- * observations: at most {@link MAX_ALIASES_PER_DETAIL}, longest target first.
+ * The strings that could be alias targets in `value`: each string and object
+ * key, and each token in them. A token is a run of letters, digits, and
+ * `_.@-`, so ids, emails, and slugs are tokens. It skips blobs (long strings
+ * with no whitespace, such as base64) and reads only the start of long strings.
  */
-export async function aliasesInTraces(
+export function aliasCandidates(value: unknown): Set<string> {
+	const found = new Set<string>();
+	const addText = (text: string) => {
+		if (text.length <= MAX_TARGET_LENGTH) found.add(text);
+		const head = text.slice(0, MAX_SCANNED_CHARS);
+		if (head.length >= BLOB_MIN_CHARS && !/\s/.test(head)) return;
+		for (const token of head.split(SEPARATORS)) {
+			if (!token || token.length > MAX_TARGET_LENGTH) continue;
+			found.add(token);
+			found.add(token.replace(EDGE_PUNCTUATION, ""));
+		}
+	};
+	const walk = (node: unknown) => {
+		if (typeof node === "string") addText(node);
+		else if (Array.isArray(node)) node.forEach(walk);
+		else if (node && typeof node === "object")
+			for (const [key, child] of Object.entries(node)) {
+				addText(key);
+				walk(child);
+			}
+	};
+	walk(value);
+	found.delete("");
+	return found;
+}
+
+/**
+ * Aliases whose target is a string or token in `value`: at most
+ * {@link MAX_ALIASES_PER_DETAIL}, longest target first.
+ */
+export async function aliasesIn(
 	db: Db,
 	dialect: Dialect,
-	traceIds: string[],
+	value: unknown,
 ): Promise<Alias[]> {
-	if (!traceIds.length) return [];
-	const rows = await db
-		.selectFrom("aliases")
-		.selectAll()
-		.where((eb: ExpressionBuilder<DBTables, "aliases">) =>
-			eb.or([
-				eb.exists(
-					eb
-						.selectFrom("traces")
-						.select(sql`1`.as("hit"))
-						.where("traces.id", "in", traceIds)
-						.where(
-							sql<SqlBool>`(${sql.join(
-								TRACE_TEXT.map((c) =>
-									containsTarget(dialect, sql.ref(`traces.${c}`)),
-								),
-								sql` or `,
-							)})`,
-						),
-				),
-				eb.exists(
-					eb
-						.selectFrom("observations")
-						.select(sql`1`.as("hit"))
-						.where("observations.traceId", "in", traceIds)
-						.where(
-							sql<SqlBool>`(${sql.join(
-								OBSERVATION_TEXT.map((c) =>
-									containsTarget(dialect, sql.ref(`observations.${c}`)),
-								),
-								sql` or `,
-							)})`,
-						),
-				),
-			]),
+	const candidates = [...aliasCandidates(value)];
+	if (!candidates.length) return [];
+	const target = sql.ref("aliases.target");
+	const query = db.selectFrom("aliases").selectAll();
+	let rows: AliasRow[] = [];
+	if (dialect === "pg")
+		rows = await query
+			.where(sql<SqlBool>`${target} = any(${candidates}::text[])`)
+			.execute();
+	else if (dialect === "sqlite")
+		rows = await query
+			.where(
+				sql<SqlBool>`${target} in (select value from json_each(${JSON.stringify(candidates)}))`,
+			)
+			.execute();
+	// MySQL: one chunk at a time, so a large trace holds one connection, not the pool.
+	else
+		for (let i = 0; i < candidates.length; i += IN_CHUNK)
+			rows.push(
+				...(await query
+					.where("target", "in", candidates.slice(i, i + IN_CHUNK))
+					.execute()),
+			);
+	return rows
+		.sort(
+			(a, b) =>
+				b.target.length - a.target.length || a.target.localeCompare(b.target),
 		)
-		.orderBy(sql`length(${sql.ref("aliases.target")})`, "desc")
-		.orderBy("aliases.target")
-		.limit(MAX_ALIASES_PER_DETAIL)
-		.execute();
-	return rows.map((row) => toAlias(dialect, row));
+		.slice(0, MAX_ALIASES_PER_DETAIL)
+		.map((row) => toAlias(dialect, row));
 }
