@@ -4,10 +4,7 @@ import { cn } from "../lib/utils.js";
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
 	return (
 		<div className="relative w-full overflow-x-auto">
-			<table
-				className={cn("w-full caption-bottom text-sm", className)}
-				{...props}
-			/>
+			<table className={cn("w-full text-sm", className)} {...props} />
 		</div>
 	);
 }
@@ -18,26 +15,21 @@ export function TableHeader({
 }: React.ComponentProps<"thead">) {
 	return (
 		<thead
-			className={cn("[&_tr]:border-b [&_tr]:border-border", className)}
+			className={cn("[&_tr]:border-b-2 [&_tr]:border-line", className)}
 			{...props}
 		/>
 	);
 }
 
-export function TableBody({
-	className,
-	...props
-}: React.ComponentProps<"tbody">) {
-	return (
-		<tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />
-	);
+export function TableBody(props: React.ComponentProps<"tbody">) {
+	return <tbody {...props} />;
 }
 
 export function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
 	return (
 		<tr
 			className={cn(
-				"border-b border-border transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+				"border-b border-line transition-colors hover:bg-raise",
 				className,
 			)}
 			{...props}
@@ -49,7 +41,7 @@ export function TableHead({ className, ...props }: React.ComponentProps<"th">) {
 	return (
 		<th
 			className={cn(
-				"h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground",
+				"h-9 px-3 pb-1.5 text-left align-bottom text-xs font-normal whitespace-nowrap text-dim first:pl-4 last:pr-4",
 				className,
 			)}
 			{...props}
@@ -58,5 +50,13 @@ export function TableHead({ className, ...props }: React.ComponentProps<"th">) {
 }
 
 export function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-	return <td className={cn("px-3 py-2 align-middle", className)} {...props} />;
+	return (
+		<td
+			className={cn(
+				"h-11 px-3 py-2 align-middle first:pl-4 last:pr-4",
+				className,
+			)}
+			{...props}
+		/>
+	);
 }

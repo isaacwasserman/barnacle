@@ -1,53 +1,80 @@
 /*
- * Precompiled stylesheet for hosts that do not run Tailwind. Hosts that run
- * Tailwind v4 import `theme.css` and add an `@source` for the package instead.
+ * The portal's stylesheet. It is precompiled, so the host does not need
+ * Tailwind. Every rule outside Tailwind's utilities is scoped to .barnacle.
  */
 @import "tailwindcss/theme" layer(barnacle);
 @import "tailwindcss/utilities";
 @import "./theme.css";
+@import "./fonts.css";
 
 @source "./";
+@source not "./**/*.test.ts";
+@source not "./**/*.test.tsx";
 
-/* shadcn default (neutral) tokens. A host's own shadcn variables replace them. */
-:where(:root) {
-	--radius: 0.625rem;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+/*
+ * A small reset inside the portal only. It replaces Tailwind's preflight, so the
+ * host page keeps its own base styles.
+ */
+:where(.barnacle, .barnacle *, .barnacle ::before, .barnacle ::after) {
+	box-sizing: border-box;
+	border: 0 solid var(--bn-line);
 }
-
-:where(.dark) {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
+:where(.barnacle) {
+	background: var(--bn-ground);
+	color: var(--bn-ink);
+	font-family: var(--bn-font-sans);
+	font-size: 14px;
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+}
+:where(.barnacle) :where(button, input, select, textarea) {
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	margin: 0;
+}
+:where(.barnacle) :where(button) {
+	padding: 0;
+	cursor: pointer;
+}
+:where(.barnacle) :where(:focus-visible) {
+	outline: 2px solid var(--bn-ink);
+	outline-offset: 2px;
+}
+:where(.barnacle) ::placeholder {
+	color: var(--bn-faint);
+}
+:where(.barnacle)
+	:where(
+		h1,
+		h2,
+		h3,
+		h4,
+		p,
+		pre,
+		ul,
+		ol,
+		table,
+		figure,
+		figcaption,
+		blockquote,
+		dl,
+		dd
+	) {
+	margin: 0;
+	padding: 0;
+	font-size: inherit;
+	font-weight: inherit;
+	list-style: none;
+}
+:where(.barnacle) :where(table) {
+	border-collapse: collapse;
+}
+:where(.barnacle) :where(a) {
+	color: inherit;
+	text-decoration: inherit;
+}
+:where(.barnacle) :where(pre, code) {
+	font-family: var(--bn-font-mono);
 }

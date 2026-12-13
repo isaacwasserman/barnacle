@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, CircleHelp, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatNumber } from "../lib/format.js";
+import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { Input, Select } from "../ui/input.js";
+import { Glyph } from "./glyph.js";
 
 export function SearchBar({
 	value,
@@ -19,69 +20,74 @@ export function SearchBar({
 	const [help, setHelp] = useState(false);
 	useEffect(() => setDraft(value), [value]);
 	return (
-		<div className="flex min-w-0 flex-1 flex-col gap-2">
+		<div className="flex min-w-0 flex-1 basis-80 flex-col gap-3">
 			<form
-				className="flex min-w-0 flex-1 items-center gap-1"
+				className="flex min-w-0 flex-1 items-center gap-3"
 				onSubmit={(e) => {
 					e.preventDefault();
 					onSubmit(draft.trim());
 				}}
 			>
 				<div className="relative min-w-0 flex-1">
-					<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Glyph
+						name="search"
+						className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dim"
+					/>
 					<Input
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}
 						placeholder={placeholder}
-						className="pr-8 pl-8"
+						className="pr-9 pl-9"
 						aria-label="Search"
 					/>
 					{draft ? (
 						<button
 							type="button"
 							aria-label="Clear search"
-							className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+							className="absolute top-1/2 right-3 -translate-y-1/2 text-dim hover:text-ink"
 							onClick={() => {
 								setDraft("");
 								onSubmit("");
 							}}
 						>
-							<X className="size-4" />
+							<Glyph name="close" />
 						</button>
 					) : null}
 				</div>
 				{fields ? (
 					<Button
 						variant="ghost"
-						size="icon"
-						aria-label="Search syntax"
+						size="sm"
 						aria-expanded={help}
 						onClick={() => setHelp((h) => !h)}
 					>
-						<CircleHelp />
+						<Glyph name="help" />
+						Syntax
 					</Button>
 				) : null}
 			</form>
 			{help && fields ? (
-				<div className="rounded-md border border-border bg-muted/40 p-3 text-xs">
-					<p className="mb-2 text-muted-foreground">
+				<div className="border-y-2 border-line py-3 text-sm">
+					<p className="mb-3 max-w-3xl text-ink-soft">
 						Type words to search ids, names, users, and sessions. Use{" "}
-						<code>field:value</code> to filter, and combine with{" "}
-						<code>AND</code>, <code>OR</code>, <code>NOT</code>, and
-						parentheses.
+						<code className="text-ink">field:value</code> to filter, and combine
+						terms with <code className="text-ink">AND</code>,{" "}
+						<code className="text-ink">OR</code>,{" "}
+						<code className="text-ink">NOT</code>, and parentheses. Click a
+						field to add it.
 					</p>
-					<div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+					<div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
 						{fields.map((f) => (
 							<button
 								key={f.field}
 								type="button"
-								className="flex gap-2 text-left hover:text-foreground"
+								className="flex gap-2 py-0.5 text-left hover:text-ink"
 								onClick={() =>
 									setDraft((d) => `${d ? `${d} ` : ""}${f.field}:`)
 								}
 							>
-								<code className="font-semibold">{f.field}:</code>
-								<span className="text-muted-foreground">{f.help}</span>
+								<code className="text-ink">{f.field}:</code>
+								<span className="text-dim">{f.help}</span>
 							</button>
 						))}
 					</div>
@@ -105,33 +111,41 @@ export function Pagination({
 	const page = Math.floor(offset / limit) + 1;
 	const pages = Math.max(1, Math.ceil(total / limit));
 	return (
-		<div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+		<div className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-dim">
 			<span>
-				{total
-					? `${formatNumber(offset + 1)}–${formatNumber(Math.min(offset + limit, total))} of ${formatNumber(total)}`
-					: "0 results"}
+				{total ? (
+					<>
+						<span className="font-medium text-ink">
+							{formatNumber(offset + 1)}–
+							{formatNumber(Math.min(offset + limit, total))}
+						</span>{" "}
+						of {formatNumber(total)}
+					</>
+				) : (
+					"No results"
+				)}
 			</span>
-			<div className="flex items-center gap-1">
+			<div className="flex items-center gap-4">
 				<Button
-					variant="outline"
 					size="icon"
 					aria-label="Previous page"
 					disabled={page <= 1}
 					onClick={() => onChange(Math.max(0, offset - limit))}
 				>
-					<ChevronLeft />
+					<Glyph name="left" />
 				</Button>
-				<span className="px-2 tabular-nums">
-					{page} / {pages}
+				<span>
+					Page{" "}
+					<span className="font-medium text-ink">{formatNumber(page)}</span> of{" "}
+					{formatNumber(pages)}
 				</span>
 				<Button
-					variant="outline"
 					size="icon"
 					aria-label="Next page"
 					disabled={page >= pages}
 					onClick={() => onChange(offset + limit)}
 				>
-					<ChevronRight />
+					<Glyph name="right" />
 				</Button>
 			</div>
 		</div>
@@ -155,58 +169,106 @@ export function rangeStart(range: string | null): string | undefined {
 	return new Date(Date.now() - found.ms).toISOString();
 }
 
-export function ScopeControls({
-	range,
-	environment,
+/** Picks the time range of a list or dashboard. The range is shared by all views. */
+export function RangeSelect({
+	value,
+	onChange,
+}: { value: string; onChange: (range: string) => void }) {
+	return (
+		<Select
+			aria-label="Time range"
+			value={value}
+			onChange={(e) => onChange(e.target.value)}
+		>
+			{TIME_RANGES.map((r) => (
+				<option key={r.value} value={r.value}>
+					{r.label}
+				</option>
+			))}
+		</Select>
+	);
+}
+
+export function EnvironmentSelect({
+	value,
 	environments,
 	onChange,
 }: {
-	range: string;
-	environment: string;
+	value: string;
 	environments: string[];
-	onChange: (next: { range?: string; env?: string }) => void;
+	onChange: (env: string) => void;
 }) {
+	const id = useId();
 	return (
-		<div className="flex items-center gap-2">
-			<Select
-				aria-label="Time range"
-				value={range}
-				onChange={(e) => onChange({ range: e.target.value })}
-			>
-				{TIME_RANGES.map((r) => (
-					<option key={r.value} value={r.value}>
-						{r.label}
-					</option>
-				))}
-			</Select>
-			<Select
-				aria-label="Environment"
-				value={environment}
-				onChange={(e) => onChange({ env: e.target.value })}
-			>
-				<option value="">All environments</option>
+		<label htmlFor={id} className="flex items-center gap-2.5 text-sm text-dim">
+			<span className="sr-only sm:not-sr-only">Environment</span>
+			<Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+				<option value="">All</option>
 				{environments.map((env) => (
 					<option key={env} value={env}>
 						{env}
 					</option>
 				))}
 			</Select>
-		</div>
+		</label>
 	);
 }
 
-export function Stat({
+/** A ruled row of key figures. Separate figures with rules, not boxes. */
+export function FigureStrip({
+	children,
+	className,
+}: { children: ReactNode; className?: string }) {
+	return (
+		<section
+			className={cn(
+				"grid grid-cols-2 gap-x-6 border-y-2 border-line sm:flex sm:flex-wrap sm:gap-x-0 [&>*]:border-line sm:[&>*:not(:last-child)]:mr-7 sm:[&>*:not(:last-child)]:border-r sm:[&>*:not(:last-child)]:pr-7",
+				className,
+			)}
+		>
+			{children}
+		</section>
+	);
+}
+
+const FIGURE_SIZE = {
+	hero: "font-pixel text-[38px] leading-none",
+	large: "text-3xl leading-tight font-medium",
+	medium: "text-[22px] leading-tight font-medium",
+} as const;
+
+/** One figure in a FigureStrip. Put pairs of medium values in `values`. */
+export function Figure({
 	label,
 	value,
 	hint,
-}: { label: string; value: string; hint?: string }) {
+	size = "large",
+	tone,
+	values,
+}: {
+	label: string;
+	value?: ReactNode;
+	hint?: ReactNode;
+	size?: keyof typeof FIGURE_SIZE;
+	tone?: string;
+	values?: { label: string; value: ReactNode }[];
+}) {
 	return (
-		<div className="flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3">
-			<span className="text-xs text-muted-foreground">{label}</span>
-			<span className="text-2xl font-semibold tabular-nums">{value}</span>
-			{hint ? (
-				<span className="text-xs text-muted-foreground">{hint}</span>
-			) : null}
+		<div className="flex min-w-0 flex-col gap-1.5 py-3.5">
+			<span className="text-[13px] text-dim">{label}</span>
+			{values ? (
+				<div className="flex gap-6">
+					{values.map((v) => (
+						<div key={v.label} className="flex flex-col">
+							<span className={cn(FIGURE_SIZE.medium, tone)}>{v.value}</span>
+							<span className="text-[13px] text-dim">{v.label}</span>
+						</div>
+					))}
+				</div>
+			) : (
+				<span className={cn(FIGURE_SIZE[size], tone)}>{value}</span>
+			)}
+			{hint ? <span className="text-[13px] text-ink-soft">{hint}</span> : null}
 		</div>
 	);
 }

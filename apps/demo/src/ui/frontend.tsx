@@ -58,32 +58,10 @@ function SignIn() {
 
 function App() {
 	const session = authClient.useSession();
-	const [dark, setDark] = useState(() =>
-		document.documentElement.classList.contains("dark"),
-	);
-	const toggleDark = () => {
-		document.documentElement.classList.toggle("dark", !dark);
-		setDark(!dark);
-	};
-
 	if (session.isPending) return null;
 	if (!session.data) return <SignIn />;
 	return (
-		<div className="demo-shell">
-			<div className="demo-bar">
-				<strong>Demo host app</strong>
-				<span className="demo-muted">{session.data.user.email}</span>
-				<span>
-					<button type="button" onClick={toggleDark}>
-						{dark ? "Light" : "Dark"} mode
-					</button>{" "}
-					<button type="button" onClick={() => authClient.signOut()}>
-						Sign out
-					</button>
-				</span>
-			</div>
-			<ObservabilityPortal baseUrl="/api/observability" />
-		</div>
+		<ObservabilityPortal baseUrl="/api/observability" className="demo-portal" />
 	);
 }
 

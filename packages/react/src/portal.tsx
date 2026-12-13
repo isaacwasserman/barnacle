@@ -1,13 +1,6 @@
-import {
-	Activity,
-	LayoutDashboard,
-	ListTree,
-	Lock,
-	MessagesSquare,
-	Users,
-} from "lucide-react";
 import { createContext, useContext, useMemo } from "react";
-import { ScopeControls, rangeStart } from "./components/controls.js";
+import { EnvironmentSelect, rangeStart } from "./components/controls.js";
+import { Glyph, Logo } from "./components/glyph.js";
 import {
 	ClientContext,
 	createPortalClient,
@@ -17,7 +10,9 @@ import {
 	useAsync,
 } from "./lib/api.js";
 import { type Route, useHashRoute } from "./lib/router.js";
+import { type PortalTheme, usePortalTheme } from "./lib/theme.js";
 import { cn } from "./lib/utils.js";
+import { Button } from "./ui/button.js";
 import { ErrorState } from "./ui/feedback.js";
 import { OverviewView } from "./views/overview.js";
 import { SessionDetailView } from "./views/session-detail.js";
@@ -33,6 +28,11 @@ export type ObservabilityPortalProps = {
 	requestInit?: Pick<RequestInit, "credentials" | "headers">;
 	/** Heading at the top of the portal. Pass `null` to hide it. */
 	title?: string | null;
+	/**
+	 * Forces the color theme and hides the theme switch. Without it, the portal
+	 * follows the system setting and shows a switch that saves the user's choice.
+	 */
+	theme?: PortalTheme;
 	className?: string;
 };
 
@@ -47,6 +47,8 @@ type Nav = {
 		params?: Record<string, string | null | undefined>,
 		replace?: boolean,
 	) => void;
+	/** Changes the time range or environment and stays on the current view. */
+	setScope: (next: { range?: string; env?: string }) => void;
 };
 
 const NavContext = createContext<Nav | null>(null);
@@ -63,10 +65,10 @@ export function fieldQuery(field: string, value: string): string {
 }
 
 const SECTIONS = [
-	{ id: "overview", label: "Overview", icon: LayoutDashboard },
-	{ id: "traces", label: "Traces", icon: ListTree },
-	{ id: "sessions", label: "Sessions", icon: MessagesSquare },
-	{ id: "users", label: "Users", icon: Users },
+	{ id: "overview", label: "Overview" },
+	{ id: "traces", label: "Traces" },
+	{ id: "sessions", label: "Sessions" },
+	{ id: "users", label: "Users" },
 ] as const;
 
 function View() {
@@ -87,9 +89,11 @@ function View() {
 export function ObservabilityPortal({
 	baseUrl,
 	requestInit,
-	title = "Observability",
+	title = "Barnacle",
+	theme: forcedTheme,
 	className,
 }: ObservabilityPortalProps) {
+	const { theme, setTheme } = usePortalTheme(forcedTheme);
 	const credentials = requestInit?.credentials;
 	const headersKey = JSON.stringify(requestInit?.headers ?? {});
 	const client = useMemo(
@@ -134,6 +138,16 @@ export function ObservabilityPortal({
 					},
 					replace,
 				),
+			setScope: (next) =>
+				navigate(route.path, {
+					...Object.fromEntries(route.params),
+					range:
+						(next.range ?? scope.range) === "7d"
+							? null
+							: (next.range ?? scope.range),
+					env: (next.env ?? scope.env) || null,
+					offset: null,
+				}),
 		}),
 		[route, scope, navigate],
 	);
@@ -145,70 +159,71 @@ export function ObservabilityPortal({
 		<ClientContext.Provider value={client}>
 			<NavContext.Provider value={nav}>
 				<div
+					data-theme={theme}
 					className={cn(
-						"barnacle flex flex-col gap-4 bg-background text-foreground",
+						"barnacle flex flex-col gap-6 px-4 pt-5 pb-8 sm:px-6",
 						className,
 					)}
 				>
-					<header className="flex flex-wrap items-center justify-between gap-3">
-						<div className="flex flex-wrap items-center gap-3">
-							{title !== null ? (
-								<h1 className="flex items-center gap-2 text-lg font-semibold">
-									<Activity
-										className="size-5 text-muted-foreground"
-										aria-hidden
-									/>
-									{title}
-								</h1>
-							) : null}
-							<nav
-								className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
-								aria-label="Observability sections"
-							>
-								{SECTIONS.map(({ id, label, icon: Icon }) => (
-									<button
-										key={id}
-										type="button"
-										aria-current={section === id ? "page" : undefined}
-										onClick={() => nav.go([id])}
-										className={cn(
-											"inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
-											section === id &&
-												"bg-background text-foreground shadow-xs",
-										)}
-									>
-										<Icon className="size-3.5" aria-hidden />
-										{label}
-									</button>
-								))}
-							</nav>
+					<header className="-mx-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-b-2 border-line px-4 py-3 sm:-mx-6 sm:gap-x-6 sm:px-6">
+						{title !== null ? (
+							<h1 className="flex items-center gap-2 font-pixel text-base leading-none">
+								<Logo />
+								{title}
+							</h1>
+						) : null}
+						<nav
+							className="order-last flex w-full items-center gap-1.5 sm:gap-2 lg:order-none lg:w-auto"
+							aria-label="Observability sections"
+						>
+							{SECTIONS.map(({ id, label }) => (
+								<button
+									key={id}
+									type="button"
+									aria-current={section === id ? "page" : undefined}
+									onClick={() => nav.go([id])}
+									className={cn(
+										"frame inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 font-pixel text-[10px] transition-colors sm:px-2 sm:text-[11px] lg:flex-none",
+										section === id
+											? "frame-ink bg-ink text-ground"
+											: "bg-raise text-ink-soft hover:text-ink",
+									)}
+								>
+									{label}
+								</button>
+							))}
+						</nav>
+						<div className="ml-auto flex items-center gap-2 sm:gap-3">
+							<EnvironmentSelect
+								value={env}
+								environments={environments.data ?? []}
+								onChange={(next) => nav.setScope({ env: next })}
+							/>
+							{forcedTheme ? null : (
+								<Button
+									size="icon"
+									aria-label={
+										theme === "dark"
+											? "Switch to light theme"
+											: "Switch to dark theme"
+									}
+									title={theme === "dark" ? "Light theme" : "Dark theme"}
+									onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+								>
+									<Glyph name={theme === "dark" ? "sun" : "moon"} />
+								</Button>
+							)}
 						</div>
-						<ScopeControls
-							range={range}
-							environment={env}
-							environments={environments.data ?? []}
-							onChange={(next) =>
-								navigate(route.path, {
-									...Object.fromEntries(route.params),
-									range:
-										(next.range ?? range) === "7d"
-											? null
-											: (next.range ?? range),
-									env: (next.env ?? env) || null,
-									offset: null,
-								})
-							}
-						/>
 					</header>
 					{status === 401 || status === 403 ? (
-						<div className="flex flex-col items-center gap-2 rounded-lg border border-border px-4 py-12 text-center">
-							<Lock className="size-8 text-muted-foreground" />
-							<div className="font-medium">
+						<div className="flex flex-col items-center gap-2 py-16 text-center">
+							<Glyph name="lock" size={4} className="text-dim" />
+							<div className="font-pixel text-base">
 								{status === 401
 									? "Sign in to view traces"
 									: "You do not have access"}
 							</div>
-							<div className="text-sm text-muted-foreground">
+							<div className="text-sm text-dim">
 								{errorMessage(environments.error)}
 							</div>
 						</div>

@@ -3,34 +3,20 @@
 body {
 	margin: 0;
 	font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-	background: var(--background);
-	color: var(--foreground);
+	background: #f4f4f2;
+	color: #1c1c1a;
 }
 
-.demo-shell {
-	max-width: 1400px;
-	margin: 0 auto;
-	padding: 16px 24px 48px;
+.demo-portal {
+	min-height: 100vh;
 }
 
-.demo-bar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding-bottom: 12px;
-	margin-bottom: 16px;
-	border-bottom: 1px solid var(--border);
-	font-size: 14px;
-}
-
-.demo-bar button,
 .demo-auth button {
-	border: 1px solid var(--border);
-	background: var(--background);
-	color: var(--foreground);
+	border: 1px solid #c8c8c4;
+	background: #fff;
+	color: inherit;
 	border-radius: 6px;
-	padding: 6px 12px;
+	padding: 4px 10px;
 	font: inherit;
 	cursor: pointer;
 }
@@ -45,8 +31,8 @@ body {
 }
 
 .demo-auth input {
-	border: 1px solid var(--input);
-	background: transparent;
+	border: 1px solid #c8c8c4;
+	background: #fff;
 	color: inherit;
 	border-radius: 6px;
 	padding: 8px 10px;
@@ -54,9 +40,5 @@ body {
 }
 
 .demo-auth .error {
-	color: var(--destructive);
-}
-
-.demo-muted {
-	color: var(--muted-foreground);
+	color: #b42318;
 }

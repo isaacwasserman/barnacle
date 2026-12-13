@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatCost, formatDuration } from "./format.js";
+import { formatCost, formatDuration, formatTick } from "./format.js";
 
 test("formatCost uses plain decimals", () => {
 	expect(formatCost(0.000051)).toBe("$0.000051");
@@ -16,4 +16,13 @@ test("formatDuration", () => {
 	expect(formatDuration(53)).toBe("53ms");
 	expect(formatDuration(2500)).toBe("2.50s");
 	expect(formatDuration(125_000)).toBe("2m 5s");
+});
+
+test("formatTick drops unneeded digits", () => {
+	expect(formatTick(0, 5000)).toBe("0");
+	expect(formatTick(5000, 5000)).toBe("5s");
+	expect(formatTick(400, 200)).toBe("400ms");
+	expect(formatTick(2500, 500)).toBe("2.5s");
+	expect(formatTick(7500, 2500)).toBe("7.5s");
+	expect(formatTick(120_000, 60_000)).toBe("2m");
 });

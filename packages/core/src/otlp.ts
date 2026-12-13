@@ -354,13 +354,26 @@ function resolveModelParameters(
 }
 
 function resolveInput(attrs: Attributes): unknown {
+	const explicit = attrs.get("langfuse.observation.input");
+	if (explicit !== undefined) return parseMaybeJson(explicit);
+	const messages = attrs.get("gen_ai.input.messages");
+	if (messages !== undefined) {
+		const list = parseMaybeJson(messages);
+		const instructions = parseMaybeJson(
+			attrs.get("gen_ai.system_instructions"),
+		);
+		return Array.isArray(list) &&
+			Array.isArray(instructions) &&
+			instructions.length
+			? [{ role: "system", parts: instructions }, ...list]
+			: list;
+	}
 	const value = attrs.get(
-		"langfuse.observation.input",
-		"gen_ai.input.messages",
 		"gen_ai.prompt",
 		"input.value",
 		"ai.prompt.messages",
 		"ai.prompt",
+		"gen_ai.tool.call.arguments",
 	);
 	if (value !== undefined) return parseMaybeJson(value);
 	return attrs.indexed("gen_ai.prompt");
@@ -375,6 +388,7 @@ function resolveOutput(attrs: Attributes): unknown {
 		"ai.response.text",
 		"ai.response.object",
 		"ai.response.toolCalls",
+		"gen_ai.tool.call.result",
 	);
 	if (value !== undefined) return parseMaybeJson(value);
 	return attrs.indexed("gen_ai.completion");
@@ -507,9 +521,16 @@ function parseSpan(
 	const promptVersion = asNumber(
 		attrs.get("langfuse.observation.prompt.version"),
 	);
-	const completionStartTime = toIso(
-		attrs.get("langfuse.observation.completion_start_time"),
+	const firstChunkSeconds = asNumber(
+		attrs.get("gen_ai.client.operation.time_to_first_chunk"),
 	);
+	const completionStartTime =
+		toIso(attrs.get("langfuse.observation.completion_start_time")) ??
+		(firstChunkSeconds === undefined
+			? null
+			: new Date(
+					Date.parse(startTime) + firstChunkSeconds * 1000,
+				).toISOString());
 	const promptName = asString(attrs.get("langfuse.observation.prompt.name"));
 
 	const extraAttributes = attrs.unused();
