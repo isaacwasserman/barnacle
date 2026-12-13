@@ -100,7 +100,7 @@ export function AliasLink({ alias }: { alias: Alias }) {
 			>
 				{alias.alias}
 			</span>{" "}
-			<span className="text-muted-foreground">({alias.target})</span>
+			<span className="text-dim">({alias.target})</span>
 			{anchor ? (
 				// pt-1 bridges the gap, so the card stays open while the pointer moves onto it.
 				<span
@@ -111,12 +111,12 @@ export function AliasLink({ alias }: { alias: Alias }) {
 				>
 					<span
 						role="tooltip"
-						className="block max-w-80 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+						className="frame block max-w-80 bg-raise px-3 py-2 text-xs text-ink"
 					>
 						<span className="mb-1 block font-medium">{alias.alias}</span>
 						{entries.map(([key, value]) => (
 							<span key={key} className="flex gap-2">
-								<span className="shrink-0 text-muted-foreground">{key}</span>
+								<span className="shrink-0 text-dim">{key}</span>
 								<span className="break-all">
 									{typeof value === "string" ? value : JSON.stringify(value)}
 								</span>

@@ -186,6 +186,40 @@ test("renders the trace list and opens a trace", async () => {
 	await act(async () => root.unmount());
 });
 
+test("the theme switch saves the choice, and a host theme hides it", async () => {
+	localStorage.removeItem("barnacle-theme");
+	window.location.hash = "#/traces";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	const portal = () => container.querySelector(".barnacle");
+	const toggle = () =>
+		container.querySelector<HTMLButtonElement>(
+			'button[aria-label^="Switch to"]',
+		);
+	const system = window.matchMedia("(prefers-color-scheme: light)").matches
+		? "light"
+		: "dark";
+	const other = system === "light" ? "dark" : "light";
+	expect(portal()?.getAttribute("data-theme")).toBe(system);
+
+	await act(async () => toggle()?.click());
+	expect(portal()?.getAttribute("data-theme")).toBe(other);
+	expect(localStorage.getItem("barnacle-theme")).toBe(other);
+
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" theme={system} />),
+	);
+	expect(portal()?.getAttribute("data-theme")).toBe(system);
+	expect(toggle()).toBeNull();
+	await act(async () => root.unmount());
+	localStorage.removeItem("barnacle-theme");
+});
+
 test("shows an alias with its target, metadata on hover, and its URL on click", async () => {
 	window.location.hash = "#/users";
 	const container = document.createElement("div");

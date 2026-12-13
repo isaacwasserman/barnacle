@@ -1,4 +1,7 @@
-<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner.jpg" alt="Barnacle">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-dark.png">
+  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-light.png" alt="Barnacle">
+</picture>
 
 # Barnacle
 
@@ -8,7 +11,12 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 
 - **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel` v4+) at your app. Only the base URL and key pair change.
 - **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or the host's better-auth session.
-- **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It uses shadcn theme tokens, so it follows your design system.
+- **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It has its own pixel style and fonts, and it needs no Tailwind or theme setup in your app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-dark.png">
+  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-light.png" alt="The Barnacle portal: a trace waterfall with the details of one generation">
+</picture>
 
 ## Usage
 
@@ -219,24 +227,30 @@ export default function ObservabilityPage() {
 
 #### Styling
 
-The components use Tailwind utility classes with the [shadcn/ui](https://ui.shadcn.com) theme tokens (`bg-background`, `text-muted-foreground`, `border-border`, ...), so they follow your theme and the `.dark` class.
-
-**Your app uses Tailwind v4 and shadcn:** import the theme and let Tailwind scan the package:
-
-```css
-/* globals.css */
-@import "tailwindcss";
-@import "@barnacle/react/theme.css";
-@source "../node_modules/@barnacle/react/dist";
-```
-
-**Your app does not use Tailwind:** import the precompiled stylesheet once. It includes default shadcn tokens (neutral, light and dark). Your own `--background`, `--primary`, ... variables replace them.
+The portal has its own look: a green pixel style that does not change with your app's theme. Import its stylesheet once:
 
 ```ts
 import "@barnacle/react/styles.css";
 ```
 
-Barnacle's own tokens are in `theme-vars.css`: observation type colors (`--bn-type-span`, `--bn-type-generation`, `--bn-type-event`, `--bn-type-agent`, `--bn-type-tool`, `--bn-type-other`) and status colors (`--bn-status-error`, `--bn-status-warning`, ...). Set any of them in a `:root` or `.dark` rule to change them.
+The stylesheet is precompiled, so your app does not need Tailwind. All of its rules apply only inside the portal's `.barnacle` root, and it does not change the rest of the page. It includes the portal's fonts (Sixtyfour, Atkinson Hyperlegible Next, and Red Hat Mono, each under the SIL Open Font License), so the portal makes no requests to font hosts.
+
+The portal has a dark theme and a light theme. By default it follows the system setting, and a switch in its header lets the user change the theme. The portal saves that choice in `localStorage`. To set the theme from your app, for example to follow your own theme setting, pass `theme`. The switch is then hidden:
+
+```tsx
+<ObservabilityPortal baseUrl="/api/observability" theme="light" />
+```
+
+To change a color or a font, set a `--bn-*` variable. A `.barnacle` rule changes both themes; a `.barnacle[data-theme="light"]` or `.barnacle[data-theme="dark"]` rule changes one:
+
+```css
+.barnacle {
+  --bn-ground: #10202a;
+  --bn-font-sans: "IBM Plex Sans", sans-serif;
+}
+```
+
+The variables are `--bn-ground`, `--bn-raise`, `--bn-sunk`, `--bn-line`, `--bn-line-strong`, `--bn-off`, `--bn-ink`, `--bn-ink-soft`, `--bn-dim`, `--bn-faint`, `--bn-volume`, `--bn-cost`, `--bn-warning`, `--bn-error`, `--bn-logo-body`, `--bn-logo-feather`, `--bn-logo-eye`, `--bn-logo-pupil`, `--bn-logo-shell`, `--bn-logo-shell-shade`, `--bn-logo-span`, `--bn-logo-span-alt`, `--bn-font-pixel`, `--bn-font-sans`, and `--bn-font-mono`.
 
 ## Read API
 
@@ -333,7 +347,7 @@ This is a [Bun](https://bun.sh) workspace monorepo.
 | --- | --- |
 | [`@barnacle/core`](https://github.com/isaacwasserman/barnacle/tree/main/packages/core) | The service (`.`), the typed client (`/client`), the in-process span exporter (`/otel`), and the SQL migrations (`/migrations/*`). |
 | [`@barnacle/drizzle`](https://github.com/isaacwasserman/barnacle/tree/main/packages/drizzle) | The Drizzle schema (`generateBarnacleSchema`). |
-| [`@barnacle/react`](https://github.com/isaacwasserman/barnacle/tree/main/packages/react) | The React viewer (`ObservabilityPortal`) and its styles (`/styles.css`, `/theme.css`, `/theme-vars.css`). |
+| [`@barnacle/react`](https://github.com/isaacwasserman/barnacle/tree/main/packages/react) | The React viewer (`ObservabilityPortal`) and its stylesheet (`/styles.css`). |
 | [`apps/demo`](https://github.com/isaacwasserman/barnacle/tree/main/apps/demo) | A reference host: better-auth, bun:sqlite, and the viewer. Its tests send traces with the real Langfuse SDK. |
 | [`apps/bench`](https://github.com/isaacwasserman/barnacle/tree/main/apps/bench) | Ingestion benchmark: AI SDK agents with mock models send traces through the Langfuse SDK to Barnacle on Postgres. |
 

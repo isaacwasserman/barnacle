@@ -1,5 +1,5 @@
 import { AliasProvider, AliasText } from "../components/alias.js";
-import { Pagination, SearchBar } from "../components/controls.js";
+import { Pagination, RangeSelect, SearchBar } from "../components/controls.js";
 import { errorMessage, useAsync, useClient } from "../lib/api.js";
 import {
 	formatCost,
@@ -10,7 +10,6 @@ import {
 } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
 import { useNav } from "../portal.js";
-import { Card } from "../ui/card.js";
 import { EmptyState, ErrorState, Spinner } from "../ui/feedback.js";
 import {
 	Table,
@@ -25,7 +24,7 @@ const PAGE_SIZE = 50;
 
 export function SessionsView() {
 	const client = useClient();
-	const { route, scope, go } = useNav();
+	const { route, scope, go, setScope } = useNav();
 	const q = route.params.get("q") ?? "";
 	const offset = Number(route.params.get("offset") ?? 0) || 0;
 	const query = {
@@ -42,14 +41,20 @@ export function SessionsView() {
 
 	return (
 		<AliasProvider aliases={state.data?.aliases}>
-			<div className="flex flex-col gap-3">
-				<div className="flex items-start gap-2">
+			<div className="flex flex-col gap-4">
+				<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
 					<SearchBar
 						value={q}
 						onSubmit={(next) => go(["sessions"], { q: next || null })}
 						placeholder="Search by session id or user id"
 					/>
-					{state.loading ? <Spinner className="mt-2.5" /> : null}
+					<div className="flex h-9 items-center gap-3">
+						<RangeSelect
+							value={scope.range}
+							onChange={(range) => setScope({ range })}
+						/>
+						{state.loading ? <Spinner /> : null}
+					</div>
 				</div>
 				{state.error ? (
 					<ErrorState
@@ -57,7 +62,7 @@ export function SessionsView() {
 						onRetry={state.reload}
 					/>
 				) : null}
-				<Card className="gap-0 py-0">
+				<div>
 					<Table>
 						<TableHeader>
 							<TableRow className="hover:bg-transparent">
@@ -78,10 +83,10 @@ export function SessionsView() {
 									className="cursor-pointer"
 									onClick={() => go(["sessions", s.id])}
 								>
-									<TableCell className="max-w-64 truncate font-medium">
+									<TableCell className="max-w-64 truncate font-mono text-[13px]">
 										<AliasText text={s.id} />
 									</TableCell>
-									<TableCell className="max-w-48 truncate text-muted-foreground">
+									<TableCell className="max-w-48 truncate text-ink-soft">
 										{s.userIds.length
 											? s.userIds.map((userId, index) => (
 													<span key={userId}>
@@ -92,24 +97,24 @@ export function SessionsView() {
 											: "–"}
 									</TableCell>
 									<TableCell
-										className="whitespace-nowrap text-muted-foreground"
+										className="whitespace-nowrap text-ink-soft"
 										title={formatDateTime(s.lastSeen)}
 									>
 										{formatRelative(s.lastSeen)}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
+									<TableCell className="text-right">
 										{formatNumber(s.traceCount)}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
+									<TableCell className="text-right">
 										{formatDuration(s.durationMs)}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
+									<TableCell className="text-right">
 										{formatNumber(s.errorCount)}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
+									<TableCell className="text-right">
 										{formatNumber(s.totalTokens, true)}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
+									<TableCell className="text-right">
 										{formatCost(s.totalCost)}
 									</TableCell>
 								</TableRow>
@@ -122,7 +127,7 @@ export function SessionsView() {
 							sessions.
 						</EmptyState>
 					) : null}
-				</Card>
+				</div>
 				{state.data ? (
 					<Pagination
 						total={state.data.meta.totalItems}

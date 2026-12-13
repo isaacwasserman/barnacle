@@ -20,9 +20,18 @@ const RULES: [string, RegExp][] = [
 	],
 	["dark: variant", /\bdark:/],
 	["hex color", /#[0-9a-fA-F]{3,8}\b/],
+	[
+		"shadcn token",
+		/\b(bg|text|border|ring|divide)-(background|foreground|muted|card|popover|primary|secondary|accent|destructive|input|border)(-foreground)?\b/,
+	],
+	["rounded corner", /\brounded(-[a-z0-9]+)?\b/],
+	["Tailwind shadow", /\bshadow-(xs|sm|md|lg|xl|2xl|inner)\b/],
+	["all-caps label", /\buppercase\b/],
+	["letter spacing", /\btracking-/],
+	["icon library", /from "lucide-react"/],
 ];
 
-test("components use theme tokens only", () => {
+test("components use Barnacle tokens and pixel styling only", () => {
 	const found: string[] = [];
 	for (const file of walk(import.meta.dir)) {
 		readFileSync(file, "utf8")

@@ -1,101 +1,62 @@
 import type { Level, ObservationType } from "@barnacle/core/client";
-import {
-	AlertTriangle,
-	Binary,
-	Bot,
-	Bug,
-	CircleAlert,
-	Gauge,
-	Layers,
-	Link2,
-	type LucideIcon,
-	Search,
-	Shield,
-	Sparkles,
-	Wrench,
-	Zap,
-} from "lucide-react";
 import { cn } from "../lib/utils.js";
 import { Badge } from "../ui/badge.js";
+import { Glyph } from "./glyph.js";
 
-const TYPE_STYLE: Record<
-	ObservationType,
-	{ icon: LucideIcon; tone: string; bar: string }
-> = {
-	SPAN: { icon: Layers, tone: "text-type-span", bar: "bg-type-span" },
-	GENERATION: {
-		icon: Sparkles,
-		tone: "text-type-generation",
-		bar: "bg-type-generation",
-	},
-	EVENT: { icon: Zap, tone: "text-type-event", bar: "bg-type-event" },
-	AGENT: { icon: Bot, tone: "text-type-agent", bar: "bg-type-agent" },
-	TOOL: { icon: Wrench, tone: "text-type-tool", bar: "bg-type-tool" },
-	CHAIN: { icon: Link2, tone: "text-type-other", bar: "bg-type-other" },
-	RETRIEVER: { icon: Search, tone: "text-type-other", bar: "bg-type-other" },
-	EVALUATOR: { icon: Gauge, tone: "text-type-other", bar: "bg-type-other" },
-	EMBEDDING: { icon: Binary, tone: "text-type-other", bar: "bg-type-other" },
-	GUARDRAIL: { icon: Shield, tone: "text-type-other", bar: "bg-type-other" },
-};
-
-export function typeStyle(type: ObservationType) {
-	return TYPE_STYLE[type] ?? TYPE_STYLE.SPAN;
+/** "GENERATION" → "Generation". */
+export function typeLabel(type: ObservationType): string {
+	return type.charAt(0) + type.slice(1).toLowerCase();
 }
 
-export function TypeIcon({
-	type,
-	className,
-}: { type: ObservationType; className?: string }) {
-	const { icon: Icon, tone } = typeStyle(type);
-	return (
-		<Icon className={cn("size-3.5 shrink-0", tone, className)} aria-hidden />
-	);
+/** The color class of a level, or null for levels that need no mark. */
+export function levelTone(level: Level): string | null {
+	if (level === "ERROR") return "text-error";
+	if (level === "WARNING") return "text-warning";
+	return null;
 }
 
-export function TypeBadge({ type }: { type: ObservationType }) {
-	return (
-		<Badge variant="outline" className="gap-1 font-normal">
-			<TypeIcon type={type} />
-			{type.toLowerCase()}
-		</Badge>
-	);
-}
-
-export function LevelBadge({
+/**
+ * A glyph and a word for an error or a warning. Other levels show nothing,
+ * unless `showAll` is set.
+ */
+export function LevelMark({
 	level,
-	hideDefault = true,
-}: { level: Level; hideDefault?: boolean }) {
-	if (level === "ERROR")
+	showAll = false,
+	className,
+}: { level: Level; showAll?: boolean; className?: string }) {
+	if (level === "ERROR" || level === "WARNING")
 		return (
-			<Badge variant="error">
-				<CircleAlert aria-hidden />
-				error
-			</Badge>
+			<span
+				className={cn(
+					"inline-flex items-center gap-1.5 font-medium whitespace-nowrap",
+					levelTone(level),
+					className,
+				)}
+			>
+				<Glyph name={level === "ERROR" ? "error" : "warning"} />
+				{level === "ERROR" ? "Error" : "Warning"}
+			</span>
 		);
-	if (level === "WARNING")
-		return (
-			<Badge variant="warning">
-				<AlertTriangle aria-hidden />
-				warning
-			</Badge>
-		);
-	if (level === "DEBUG")
-		return (
-			<Badge variant="outline">
-				<Bug aria-hidden />
-				debug
-			</Badge>
-		);
-	return hideDefault ? null : <Badge variant="outline">default</Badge>;
+	if (!showAll) return null;
+	return (
+		<span className={cn("text-ink-soft", className)}>
+			{level === "DEBUG" ? "Debug" : "Default"}
+		</span>
+	);
 }
 
 export function Tags({
 	tags,
 	onSelect,
-}: { tags: string[]; onSelect?: (tag: string) => void }) {
+	className,
+}: {
+	tags: string[];
+	onSelect?: (tag: string) => void;
+	className?: string;
+}) {
 	if (!tags.length) return null;
 	return (
-		<span className="inline-flex flex-wrap gap-1">
+		<span className={cn("inline-flex flex-wrap gap-1", className)}>
 			{tags.map((tag) =>
 				onSelect ? (
 					<button
@@ -106,14 +67,12 @@ export function Tags({
 							onSelect(tag);
 						}}
 					>
-						<Badge variant="secondary" className="hover:bg-accent">
+						<Badge className="hover:border-line-strong hover:text-ink">
 							{tag}
 						</Badge>
 					</button>
 				) : (
-					<Badge key={tag} variant="secondary">
-						{tag}
-					</Badge>
+					<Badge key={tag}>{tag}</Badge>
 				),
 			)}
 		</span>

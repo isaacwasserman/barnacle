@@ -17,6 +17,7 @@
 		"react-dom": "^19.2.7"
 	},
 	"devDependencies": {
+		"@ai-sdk/otel": "^1.0.196",
 		"@langfuse/core": "^6.2.0",
 		"@langfuse/otel": "^6.2.0",
 		"@langfuse/tracing": "^6.2.0",
@@ -29,6 +30,8 @@
 		"@types/bun": "latest",
 		"@types/react": "^19.2.17",
 		"@types/react-dom": "^19.2.3",
-		"typescript": "^5.9.0"
+		"ai": "^7.1.5",
+		"typescript": "^5.9.0",
+		"zod": "^4.0.0"
 	}
 }

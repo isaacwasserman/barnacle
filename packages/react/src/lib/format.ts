@@ -68,3 +68,11 @@ export function formatRelative(
 export function shortId(id: string): string {
 	return id.length > 12 ? `${id.slice(0, 8)}…` : id;
 }
+
+/** Writes a tick label with no unneeded digits, for example "5s" or "250ms". */
+export function formatTick(ms: number, step: number) {
+	if (ms === 0) return "0";
+	if (ms < 1000) return `${Math.round(ms)}ms`;
+	if (step < 60_000) return `${Number((ms / 1000).toFixed(2))}s`;
+	return `${Number((ms / 60_000).toFixed(1))}m`;
+}

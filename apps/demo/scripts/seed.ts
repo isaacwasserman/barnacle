@@ -1,4 +1,5 @@
 import { setupLangfuse } from "../src/langfuse-sdk";
+import { sendSampleChat } from "../src/sample-chat";
 import { sendSampleTraces } from "../src/sample-traces";
 
 const baseUrl =
@@ -10,6 +11,7 @@ const sdk = setupLangfuse({
 	environment: process.env.LANGFUSE_TRACING_ENVIRONMENT ?? "development",
 });
 await sendSampleTraces(Number(process.env.COUNT ?? 12));
+await sendSampleChat();
 await sdk.flush();
 await sdk.shutdown();
 console.log(`Sent sample traces to ${baseUrl}`);
