@@ -1,6 +1,6 @@
 {
 	"name": "@barnacle/core",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Embeddable, Langfuse-compatible LLM observability service built on futonic",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -42,9 +42,15 @@
 		"@opentelemetry/sdk-trace-base": "^2.0.0"
 	},
 	"peerDependenciesMeta": {
-		"@opentelemetry/core": { "optional": true },
-		"@opentelemetry/otlp-transformer": { "optional": true },
-		"@opentelemetry/sdk-trace-base": { "optional": true }
+		"@opentelemetry/core": {
+			"optional": true
+		},
+		"@opentelemetry/otlp-transformer": {
+			"optional": true
+		},
+		"@opentelemetry/sdk-trace-base": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
 		"@opentelemetry/core": "^2.12.1",
@@ -54,7 +60,11 @@
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},
-	"files": ["dist", "migrations", "README.md"],
+	"files": [
+		"dist",
+		"migrations",
+		"README.md"
+	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/isaacwasserman/barnacle.git",
