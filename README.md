@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-dark.png?v=2">
-  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-light.png?v=2" alt="Barnacle">
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-dark.png?v=3">
+  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/banner-light.png?v=3" alt="Barnacle">
 </picture>
 
 # Barnacle
