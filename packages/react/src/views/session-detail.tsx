@@ -1,6 +1,7 @@
 import { AliasProvider, AliasText } from "../components/alias.js";
 import { LevelMark, Tags } from "../components/badges.js";
 import { Figure, FigureStrip } from "../components/controls.js";
+import { CopyButton } from "../components/copy-button.js";
 import { Glyph } from "../components/glyph.js";
 import { IoView } from "../components/io-view.js";
 import { errorMessage, useAsync, useClient } from "../lib/api.js";
@@ -58,12 +59,15 @@ export function SessionDetailView({ id }: { id: string }) {
 			<div className="flex flex-col gap-4">
 				<div className="flex flex-col gap-2">
 					{back}
-					<h1 className="text-[28px] leading-none font-semibold break-all">
-						Session{" "}
-						<span className="font-mono text-2xl">
-							<AliasText text={session.id} />
-						</span>
-					</h1>
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<h1 className="text-[28px] leading-none font-semibold break-all">
+							Session{" "}
+							<span className="font-mono text-2xl">
+								<AliasText text={session.id} />
+							</span>
+						</h1>
+						<CopyButton value={session} label="Copy JSON" />
+					</div>
 				</div>
 				<FigureStrip>
 					<Figure

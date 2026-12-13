@@ -12,6 +12,7 @@ Redesign `ObservabilityPortal` with its own pixel style. The portal no longer fo
 - The trace view shows each tool call on one line with its result below it, renders basic Markdown in messages, shows the output of a generation above its input, and folds earlier chat history.
 - The trace header and the generation panel show the time to first token, labeled "TTFT". Total time is labeled "Duration" in all views.
 - On wide screens, a drag handle sets the width of the trace details panel. The portal saves the width in `localStorage`.
+- The session view, the trace panel, and each observation panel have a "Copy JSON" button that copies the full record from the read API.
 - The trace view works on narrow screens and uses shorter rows for traces with more than 20 observations.
 - The header has a new mark: a barnacle reaching up into a trace. Its colors are the new `--bn-logo-*` variables.
 - The time range is now part of the views that use it (overview, traces, sessions, and users) instead of the header. The range stays the same when you move between views.

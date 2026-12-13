@@ -9,6 +9,7 @@ import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { SegmentedTabs } from "../ui/tabs.js";
 import { AliasText } from "./alias.js";
+import { CopyButton } from "./copy-button.js";
 import { Glyph } from "./glyph.js";
 import { JsonView } from "./json-view.js";
 import { Markdown } from "./markdown.js";
@@ -176,28 +177,6 @@ function Messages({ messages }: { messages: ChatMessage[] }) {
 				);
 			})}
 		</div>
-	);
-}
-
-function CopyButton({ value }: { value: unknown }) {
-	const [copied, setCopied] = useState(false);
-	return (
-		<Button
-			variant="ghost"
-			size="icon"
-			className="size-6"
-			aria-label={copied ? "Copied" : "Copy"}
-			onClick={() => {
-				const text =
-					typeof value === "string" ? value : JSON.stringify(value, null, 2);
-				navigator.clipboard?.writeText(text).then(() => {
-					setCopied(true);
-					setTimeout(() => setCopied(false), 1200);
-				});
-			}}
-		>
-			<Glyph name={copied ? "check" : "copy"} />
-		</Button>
 	);
 }
 

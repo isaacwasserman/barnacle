@@ -8,6 +8,7 @@ import {
 } from "react";
 import { AliasProvider, AliasText } from "../components/alias.js";
 import { LevelMark, Tags, levelTone, typeLabel } from "../components/badges.js";
+import { CopyButton } from "../components/copy-button.js";
 import { Glyph } from "../components/glyph.js";
 import { IoView } from "../components/io-view.js";
 import { ResizeHandle, useStoredWidth } from "../components/resize-handle.js";
@@ -427,6 +428,7 @@ function ObservationPanel({ observation: o }: { observation: Observation }) {
 				<span className="ml-auto font-mono text-xs text-faint">
 					{shortId(o.id)}
 				</span>
+				<CopyButton value={o} label="Copy JSON" />
 			</div>
 			<div className="grid grid-cols-2 gap-x-5 gap-y-3.5 border-b border-line py-4 sm:grid-cols-3">
 				{o.model ? <KeyValue label="Model">{o.model}</KeyValue> : null}
@@ -499,6 +501,9 @@ function TracePanel({ trace }: { trace: TraceDetail }) {
 					{trace.name ? <AliasText text={trace.name} /> : "Trace"}
 				</h3>
 				<span className="text-[13px] text-dim">Trace input and output</span>
+				<span className="ml-auto">
+					<CopyButton value={trace} label="Copy JSON" />
+				</span>
 			</div>
 			<div className="flex flex-col divide-y divide-line">
 				<IoView label="Input" value={trace.input} />
