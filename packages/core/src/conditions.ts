@@ -1,7 +1,13 @@
 import { APIError } from "better-call";
 import { type RawBuilder, type SqlBool, sql } from "kysely";
 import { z } from "zod";
-import { type Dialect, jsonText, jsonValue, likeEscape } from "./sql.js";
+import {
+	type Dialect,
+	jsonArrayHas,
+	jsonText,
+	jsonValue,
+	likeEscape,
+} from "./sql.js";
 
 /**
  * - `string`, `number`, `datetime`: a scalar column.
@@ -186,9 +192,7 @@ function compileOne(
 			);
 		}
 		case "array": {
-			const text = jsonText(dialect, expr);
-			const has = (tag: string) =>
-				sql<SqlBool>`coalesce(${text}, '') like ${`%${likeEscape(JSON.stringify(tag))}%`} escape '\\'`;
+			const has = (tag: string) => jsonArrayHas(dialect, expr, tag);
 			const tags = asStrings(condition);
 			if (operator === "any of")
 				return tags.length
@@ -200,7 +204,7 @@ function compileOne(
 					: sql<SqlBool>`1 = 1`;
 			if (operator === "none of")
 				return tags.length
-					? sql<SqlBool>`not (${sql.join(tags.map(has), sql` or `)})`
+					? sql<SqlBool>`(${expr} is null or not (${sql.join(tags.map(has), sql` or `)}))`
 					: sql<SqlBool>`1 = 1`;
 			return bad(
 				`Operator "${operator}" is not supported on "${condition.column}"`,

@@ -7,7 +7,7 @@ import {
 } from "kysely";
 import { type LiqeQuery, type TagToken, parse } from "liqe";
 import { type SearchFieldKind, TRACE_SEARCH_FIELDS } from "./search-fields.js";
-import { type Dialect, jsonText } from "./sql.js";
+import { type Dialect, jsonArrayHas, jsonText } from "./sql.js";
 import { type DBTables, type Db, LEVELS } from "./types.js";
 
 type TraceEb = ExpressionBuilder<DBTables, "traces">;
@@ -124,11 +124,7 @@ function tagExpression(
 			// biome-ignore lint/suspicious/noExplicitAny: column comes from the allowlist
 			return containsCi(eb, jsonText(dialect, eb.ref(column as any)), term);
 		case "tag":
-			return eb(
-				jsonText(dialect, eb.ref("tags")),
-				"like",
-				`%${JSON.stringify(term)}%`,
-			);
+			return jsonArrayHas(dialect, eb.ref("tags"), term);
 		case "level": {
 			const level = term.toUpperCase();
 			if (!(LEVELS as readonly string[]).includes(level))

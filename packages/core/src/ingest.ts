@@ -398,6 +398,11 @@ export async function writeSpans(
 	spans: ParsedSpan[],
 	prices: ModelPrice[] | undefined,
 ): Promise<void> {
+	// A crash can lose the last few hundred milliseconds of commits, but not
+	// corrupt them. A queued batch is then still in the queue, because its delete
+	// is lost too. Waiting for the WAL flush made each batch about 4x slower.
+	if (dialect === "pg")
+		await sql`set local synchronous_commit = off`.execute(trx);
 	const now = new Date().toISOString();
 	const observations = new Map<string, ObservationRow>();
 	for (const { observation } of spans)
