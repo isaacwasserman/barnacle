@@ -16,8 +16,12 @@ const app = await createApp({
 		? (user) => !!user.email && adminEmails.includes(user.email)
 		: undefined,
 	modelPrices: [
-		{ match: /^gpt-4o-mini/, inputPerToken: 0.15e-6, outputPerToken: 0.6e-6 },
-		{ match: /^gpt-4o/, inputPerToken: 2.5e-6, outputPerToken: 10e-6 },
+		{
+			match: /^claude-haiku-5-5/,
+			inputPerToken: 0.1e-6,
+			outputPerToken: 0.5e-6,
+		},
+		{ match: /^claude-sonnet-5-5/, inputPerToken: 2e-6, outputPerToken: 10e-6 },
 	],
 });
 

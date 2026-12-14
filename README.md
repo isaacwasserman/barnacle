@@ -9,7 +9,7 @@
 
 Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It runs in your application's process, keeps its tables in your database, and uses your [better-auth](https://better-auth.com) sessions. You do not deploy a separate observability server.
 
-- **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel` v4+) at your app. Only the base URL and key pair change.
+- **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel`; the tests use v6) at your app. Only the base URL and key pair change.
 - **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or the host's better-auth session.
 - **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It has its own pixel style and fonts, and it needs no Tailwind or theme setup in your app.
 
@@ -20,7 +20,7 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 
 ## Usage
 
-### 0. Install
+### 1. Install
 
 ```sh
 npm install @barnacle/core
@@ -29,7 +29,7 @@ npm install @barnacle/react     # optional: React viewer
 # or: pnpm add / bun add
 ```
 
-### 1. Create the tables
+### 2. Create the tables
 
 Barnacle uses four tables: `barnacle_traces`, `barnacle_observations`, `barnacle_aliases` (see [Aliases](#aliases)), and `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)).
 
@@ -48,13 +48,13 @@ export const { barnacleTraces, barnacleObservations, barnacleIngestQueue, barnac
 
 #### Without Drizzle
 
-With other tools, use the SQL files in the package.:
+With other tools, use the SQL files in the package:
 
 - `@barnacle/core/migrations/sqlite.sql`
 - `@barnacle/core/migrations/postgres.sql`
 - `@barnacle/core/migrations/mysql.sql`
 
-### 2. Create the service
+### 3. Create the service
 
 ```ts
 // barnacle.ts
@@ -74,27 +74,29 @@ export const barnacle = createBarnacle({
     // Gets the user and session that auth.api.getSession returns, typed from your auth instance.
     canAccess: (user) => user.emailVerified && user.email.endsWith("@acme.com"),
     // Optional. Used only when the SDK sends no cost for a generation.
-    modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
+    modelPrices: [{ match: /^claude-sonnet-5-5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
     // Optional. Limits maximum size of an ingest payload after decompression.
     maxIngestionBytes: 10 * 1024 * 1024,
-    // Optional. Sets ingest strategy. Default { mode: "inline" }
-    ingestion:
-      // Ingest each batch synchronously after delivery. High-latency and low-throughput, but easy setup, especially for serverless host applications.
-      | { mode: "inline" },
-      // Adds each batch to a minimally-processed queue synchronously, and performs their full ingest asynchronously. Much more performant than inline mode and slightly less performant than buffer mode. Compatible with serverless functions by running the queue drain on a cron job.
-      | { mode: "queue" },
-      // Allow batches to pile up in a buffer, and only ingest them at declared interval (or when buffer fills). Lowest latency, and highest throughput, but requires a long-running server for its worker.
-      | { mode: "buffer", flushIntervalMs?: 1000, maxBufferedSpans?: 50_000 }
-    // Optional. Passes your own logging functions.
-    logger: { info, warn, error, debug },
+    // Optional. See "Ingestion modes" below. Default { mode: "inline" }.
+    ingestion: { mode: "buffer", flushIntervalMs: 1000, maxBufferedSpans: 50_000 },
   },
+  // Optional. Passes your own logging functions.
+  logger: { info, warn, error, debug },
 });
 ```
 
-### 3. Mount the handler
+#### Ingestion modes
+
+| Mode | What it does | Use it when |
+| --- | --- | --- |
+| `{ mode: "inline" }` (default) | Each request writes its spans before it answers. Highest latency and lowest throughput. | You want the easiest setup, for example on a serverless host. |
+| `{ mode: "queue" }` | Each request stores its spans in `barnacle_ingest_queue` and answers. A worker or a cron job writes them in batches. | You want better throughput on any host. On a serverless host, drain the queue from a cron job. |
+| `{ mode: "buffer", flushIntervalMs?, maxBufferedSpans? }` | Each request keeps its spans in memory and answers at once. A timer writes them every `flushIntervalMs` (default 1000), or sooner when `maxBufferedSpans` (default 50,000) is reached. | You run a long-lived server and want the lowest latency and highest throughput. |
+
+### 4. Mount the handler
 
 ```ts
-import { barnacle } from "./barnacle"
+import { barnacle } from "./barnacle";
 
 const handler = barnacle.createHandler({ basePath: "/api/observability" });
 
@@ -104,13 +106,15 @@ export const GET = (request: Request) => handler.handle(request);
 export const POST = GET;
 ```
 
-### 4. Initialize the worker or drain (for `queue` and `buffer` ingest modes)
+### 5. Write queued and buffered spans
 
-#### `queue` mode on long-running servers
+Skip this step in `inline` mode.
+
+#### `queue` mode on a long-running server
 
 ```ts
 // server.ts (or wherever your framework places code that runs once at startup)
-import { barnacle } from "./barnacle"
+import { barnacle } from "./barnacle";
 
 const worker = barnacle.ingestion.startWorker({ pollIntervalMs: 500 });
 
@@ -120,11 +124,11 @@ process.on("SIGTERM", async () => {
 });
 ```
 
-#### `queue` mode on serverless cron function
+#### `queue` mode on a serverless host
 
 ```ts
 // cron.ts (or wherever your framework places cron jobs)
-import { barnacle } from "./barnacle"
+import { barnacle } from "./barnacle";
 
 export const cron = async () => {
   await barnacle.ingestion.drain({ timeLimitMs: 25_000 });
@@ -133,9 +137,11 @@ export const cron = async () => {
 
 #### `buffer` mode
 
+The timer writes the buffer while the server runs. Drain it on shutdown, or the spans that are not written yet are lost:
+
 ```ts
-// server.ts (or wherever your framework places cron jobs)
-import { barnacle } from "./barnacle"
+// server.ts (or wherever your framework places code that runs once at startup)
+import { barnacle } from "./barnacle";
 
 process.on("SIGTERM", async () => {
   await barnacle.ingestion.drain();
@@ -143,7 +149,7 @@ process.on("SIGTERM", async () => {
 });
 ```
 
-### 5. Send traces
+### 6. Send traces
 
 Choose the setup by where your AI calls run.
 
@@ -190,7 +196,7 @@ Instrument your application using the Langfuse SDK, the same way you would for L
 Below is an example using the Vercel AI SDK. Find more examples in the [Langfuse Documentation](https://langfuse.com/docs/observability/sdk/instrumentation).
 
 ```sh
-npm install ai @langfuse/client @langfuse/vercel-ai-sdk @langfuse/tracing @langfuse/otel "@opentelemetry/sdk-node@>=0.202.0 <0.300.0"
+npm install ai @langfuse/vercel-ai-sdk @langfuse/otel "@opentelemetry/sdk-node@>=0.202.0 <0.300.0"
 ```
 
 ```sh
@@ -216,7 +222,7 @@ sdk.start();
 registerTelemetry(new LangfuseVercelAiSdkIntegration());
 ```
 
-### 6. Show the portal
+### 7. Show the portal
 
 ```tsx
 import { ObservabilityPortal } from "@barnacle/react";
@@ -228,7 +234,7 @@ export default function ObservabilityPage() {
 
 #### Styling
 
-The portal has its own look: a green pixel style that does not change with your app's theme. Import its stylesheet once:
+The portal has its own look: a gray pixel style that does not change with your app's theme. Import its stylesheet once:
 
 ```ts
 import "@barnacle/react/styles.css";
@@ -291,6 +297,28 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
 
 Lists return `{ data, meta: { page, limit, totalItems, totalPages }, aliases }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable). A list's `aliases` are the [aliases](#aliases) whose target is an id in `data` (trace id and name, user id, session id). `GET /traces/:id` also returns `aliases`: those whose target is a token or a whole string value in the trace or its observations, inputs and outputs included. `GET /sessions/:id` does the same for its traces. They return at most 100, longest target first.
+
+### Search syntax
+
+`q` on `GET /traces` is a Lucene-style query, for example `level:ERROR AND model:sonnet AND latency:>2000`.
+
+- A word without a field matches the trace id, or part of the name, user id, or session id.
+- `field:value` matches one field. Use `AND`, `OR`, `NOT` (or `-`), and parentheses to combine terms.
+- Number and date fields take `:>`, `:>=`, `:<`, `:<=`, and ranges such as `cost:[0.01 TO 0.1]`.
+- An unknown field gets `400`. Text that is not a valid query is a plain free-text search.
+
+| Field | Matches |
+| --- | --- |
+| `id`, `user`, `session`, `env`, `release`, `version` | The exact value |
+| `name` | Part of the trace name |
+| `tag` | A trace that has the tag |
+| `level` | `DEFAULT`, `WARNING`, or `ERROR` |
+| `input`, `output`, `metadata` | Text in the JSON |
+| `model` | A trace with a generation whose model name contains the value |
+| `timestamp` | Start time, for example `timestamp:>2026-01-01` |
+| `latency` | Latency in ms |
+| `tokens`, `observations` | Total tokens, observation count |
+| `cost` | Total cost in USD |
 
 ### Typed client
 

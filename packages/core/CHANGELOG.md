@@ -1,5 +1,13 @@
 # @barnacle/core
 
+## 0.3.2
+
+## 0.3.1
+
+### Patch Changes
+
+- 015177c: Update the README: fix the `createBarnacle` example (`logger` placement, ingestion modes, model price regex), add the search syntax and ingestion mode sections, and show new portal screenshots.
+
 ## 0.3.0
 
 ### Minor Changes

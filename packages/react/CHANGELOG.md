@@ -1,5 +1,20 @@
 # @barnacle/react
 
+## 0.3.2
+
+### Patch Changes
+
+- 4a6e6bf: Publish `@barnacle/react` again. Version 0.3.1 is not on npm because two publish jobs uploaded it at the same time, and npm does not accept that version number again. This release has no code changes from 0.3.1.
+  - @barnacle/core@0.3.2
+
+## 0.3.1
+
+### Patch Changes
+
+- 015177c: Update the README: fix the `createBarnacle` example (`logger` placement, ingestion modes, model price regex), add the search syntax and ingestion mode sections, and show new portal screenshots.
+- Updated dependencies [015177c]
+  - @barnacle/core@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes
