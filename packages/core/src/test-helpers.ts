@@ -43,17 +43,36 @@ export const SQLITE_DDL = readFileSync(
 export const KEYS = { publicKey: "pk-lf-test", secretKey: "sk-lf-test" };
 export const MOUNT = "/api/observability";
 
-/** Fake better-auth: the `x-test-user` header is the signed-in user id. */
-export const fakeAuth: AuthLike = {
+/**
+ * Fake better-auth: the `x-test-user` header is the signed-in user id. Users
+ * whose id starts with `unverified` have an unverified email.
+ */
+export const fakeAuth = {
 	api: {
-		async getSession({ headers }) {
+		async getSession({ headers }: { headers: Headers }) {
 			const id = headers.get("x-test-user");
-			return id ? { user: { id, email: `${id}@example.com`, name: id } } : null;
+			if (!id) return null;
+			return {
+				user: {
+					id,
+					email: `${id}@example.com`,
+					name: id,
+					emailVerified: !id.startsWith("unverified"),
+					role: id === "alice" ? "admin" : "member",
+				},
+				session: {
+					id: `session-${id}`,
+					userId: id,
+					expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+				},
+			};
 		},
 	},
-};
+} satisfies AuthLike;
 
-export function createTestService(config: Partial<BarnacleConfig> = {}) {
+export function createTestService(
+	config: Partial<BarnacleConfig<typeof fakeAuth>> = {},
+) {
 	const inner = new Database(":memory:");
 	inner.exec(SQLITE_DDL);
 	const service = createBarnacle({

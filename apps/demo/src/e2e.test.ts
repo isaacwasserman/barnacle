@@ -11,10 +11,14 @@ let server: ReturnType<typeof Bun.serve>;
 let sdk: ReturnType<typeof setupLangfuse>;
 let viewerHeaders: Headers;
 let outsiderHeaders: Headers;
+let unverifiedHeaders: Headers;
 
 beforeAll(async () => {
 	app = await createApp({
-		canAccess: (user) => user.email === "viewer@example.com",
+		canAccess: (user, { session }) =>
+			user.emailVerified &&
+			user.email.endsWith("@acme.test") &&
+			session.userId === user.id,
 		modelPrices: [
 			{ match: "gpt-4o-mini", inputPerToken: 0.15e-6, outputPerToken: 0.6e-6 },
 		],
@@ -27,12 +31,20 @@ beforeAll(async () => {
 	});
 	const helpers = (await (app.auth as any).$context).test;
 	const viewer = await helpers.saveUser(
-		helpers.createUser({ email: "viewer@example.com", name: "Viewer" }),
+		helpers.createUser({ email: "viewer@acme.test", name: "Viewer" }),
 	);
 	const outsider = await helpers.saveUser(
 		helpers.createUser({ email: "outsider@example.com", name: "Outsider" }),
 	);
+	const unverified = await helpers.saveUser(
+		helpers.createUser({
+			email: "unverified@acme.test",
+			name: "Unverified",
+			emailVerified: false,
+		}),
+	);
 	viewerHeaders = await helpers.getAuthHeaders({ userId: viewer.id });
+	unverifiedHeaders = await helpers.getAuthHeaders({ userId: unverified.id });
 	outsiderHeaders = await helpers.getAuthHeaders({ userId: outsider.id });
 });
 
@@ -133,10 +145,11 @@ test("bulk traces roll up into users and search", async () => {
 	expect(search.body.meta.totalItems).toBe(2);
 });
 
-test("read access follows the better-auth session and canAccess", async () => {
+test("canAccess gets the full better-auth user and session", async () => {
 	const path = "/api/public/v2/users";
 	expect((await read(path, new Headers())).status).toBe(401);
 	expect((await read(path, outsiderHeaders)).status).toBe(403);
+	expect((await read(path, unverifiedHeaders)).status).toBe(403);
 	expect((await read(path)).status).toBe(200);
 });
 

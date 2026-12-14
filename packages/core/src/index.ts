@@ -32,11 +32,16 @@ export type {
 export type {
 	ApiKeyPair,
 	AuthLike,
+	AuthSession,
+	AuthUser,
 	BarnacleConfig,
+	CanAccess,
+	CanAccessContext,
 	IngestionConfig,
 	Level,
 	ModelPrice,
 	ObservationType,
+	SessionRecord,
 	SessionUser,
 } from "./types.js";
 export type {
@@ -169,7 +174,10 @@ function withAuthDocs(options: HandlerOptions): HandlerOptions {
 }
 
 /** Options for {@link createBarnacle}: `config`, `database`, and an optional `logger`. */
-export type BarnacleArgs = Parameters<typeof barnacleConstructor>[0];
+export type BarnacleArgs<A extends AuthLike = AuthLike> = Omit<
+	Parameters<typeof barnacleConstructor>[0],
+	"config"
+> & { config: BarnacleConfig<A> };
 
 export type BarnacleEndpoints = ReturnType<typeof createBarnacleEndpoints>;
 
@@ -180,8 +188,8 @@ export type BarnacleRouter = BarnacleEndpoints;
  * Creates the Barnacle service. Mount `createHandler({ basePath })` on a
  * catch-all route, then point Langfuse SDKs at that base path.
  */
-export function createBarnacle(options: BarnacleArgs) {
-	const service = barnacleConstructor(options);
+export function createBarnacle<A extends AuthLike>(options: BarnacleArgs<A>) {
+	const service = barnacleConstructor(options as BarnacleArgs);
 	return {
 		...service,
 		createHandler: (handlerOptions: HandlerOptions) => {

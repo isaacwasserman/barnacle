@@ -23,11 +23,32 @@ export type ObservationType = (typeof OBSERVATION_TYPES)[number];
 export const LEVELS = ["DEBUG", "DEFAULT", "WARNING", "ERROR"] as const;
 export type Level = (typeof LEVELS)[number];
 
-/** A signed-in better-auth user, as the read API sees it. */
+/**
+ * A signed-in better-auth user. It has the standard better-auth user fields and
+ * any additional fields of the host.
+ */
 export interface SessionUser {
 	id: string;
-	email: string | null;
-	name: string | null;
+	email?: string | null;
+	name?: string | null;
+	emailVerified?: boolean;
+	image?: string | null;
+	createdAt?: Date;
+	updatedAt?: Date;
+	[field: string]: unknown;
+}
+
+/** A better-auth session record. */
+export interface SessionRecord {
+	id: string;
+	userId: string;
+	token?: string;
+	expiresAt: Date;
+	createdAt?: Date;
+	updatedAt?: Date;
+	ipAddress?: string | null;
+	userAgent?: string | null;
+	[field: string]: unknown;
 }
 
 /**
@@ -37,10 +58,35 @@ export interface SessionUser {
 export interface AuthLike {
 	api: {
 		getSession(opts: { headers: Headers }): Promise<{
-			user: { id: string; email?: string | null; name?: string | null };
+			user: SessionUser;
+			session?: SessionRecord;
 		} | null>;
 	};
 }
+
+type SessionOf<A extends AuthLike> = NonNullable<
+	Awaited<ReturnType<A["api"]["getSession"]>>
+>;
+
+/** The user that `getSession` of `A` returns, with the host's additional fields. */
+export type AuthUser<A extends AuthLike = AuthLike> = SessionOf<A>["user"];
+
+/** The session that `getSession` of `A` returns. */
+export type AuthSession<A extends AuthLike = AuthLike> = SessionOf<A> extends {
+	session: infer S;
+}
+	? S
+	: SessionRecord | undefined;
+
+/** The second argument of `canAccess`. */
+export interface CanAccessContext<A extends AuthLike = AuthLike> {
+	session: AuthSession<A>;
+}
+
+export type CanAccess<A extends AuthLike = AuthLike> = (
+	user: AuthUser<A>,
+	context: CanAccessContext<A>,
+) => boolean | Promise<boolean>;
 
 /**
  * A Langfuse key pair. Clients send it as HTTP Basic auth
@@ -62,16 +108,18 @@ export interface ModelPrice {
 	outputPerToken: number;
 }
 
-export type BarnacleConfig = {
+export type BarnacleConfig<A extends AuthLike = AuthLike> = {
 	/** The host's better-auth instance. It authenticates read API requests from signed-in users. */
-	auth: AuthLike;
+	auth: A;
 	/** The key pair that Langfuse SDKs and API clients use. */
 	apiKey: ApiKeyPair;
 	/**
-	 * Decides if a signed-in user can read the data. When you omit it, all
-	 * signed-in users can read it.
+	 * Decides if a signed-in user can read the data. It gets the user and the
+	 * session exactly as `auth.api.getSession` returns them, so the host's
+	 * additional user fields are typed. When you omit it, all signed-in users
+	 * can read the data.
 	 */
-	canAccess?: (user: SessionUser) => boolean | Promise<boolean>;
+	canAccess?: CanAccess<A>;
 	/** Prices that Barnacle uses to calculate cost when the SDK sends none. */
 	modelPrices?: ModelPrice[];
 	/** Largest OTLP request body that the ingestion endpoint accepts. Default 10 MiB. */

@@ -121,7 +121,7 @@ function seed() {
 	]);
 }
 
-async function seeded(config = {}) {
+async function seeded(config: Parameters<typeof createTestService>[0] = {}) {
 	const ctx = createTestService({
 		modelPrices: [
 			{ match: /^gpt-4o/, inputPerToken: 0.0000025, outputPerToken: 0.00001 },
@@ -306,7 +306,7 @@ describe("ingestion modes", () => {
 describe("read API", () => {
 	test("accepts the key pair or a session that passes canAccess", async () => {
 		const { handler } = await seeded({
-			canAccess: (u: { id: string }) => u.id === "alice",
+			canAccess: ({ email }) => email === "alice@example.com",
 		});
 		const path = "/api/public/v2/traces";
 		expect((await read(handler, path, null)).status).toBe(401);
@@ -319,6 +319,35 @@ describe("read API", () => {
 			}),
 		);
 		expect(wrong.status).toBe(401);
+	});
+
+	test("canAccess gets the full session user and the session", async () => {
+		const calls: unknown[] = [];
+		const { handler } = createTestService({
+			canAccess: (user, context) => {
+				calls.push({ user, context });
+				return user.emailVerified && user.role !== "banned";
+			},
+		});
+		const path = "/api/public/v2/traces";
+		expect((await read(handler, path, "unverified-bob")).status).toBe(403);
+		expect((await read(handler, path, "alice")).status).toBe(200);
+		expect(calls[1]).toEqual({
+			user: {
+				id: "alice",
+				email: "alice@example.com",
+				name: "alice",
+				emailVerified: true,
+				role: "admin",
+			},
+			context: {
+				session: {
+					id: "session-alice",
+					userId: "alice",
+					expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+				},
+			},
+		});
 	});
 
 	test("projects", async () => {

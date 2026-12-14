@@ -71,7 +71,8 @@ export const barnacle = createBarnacle({
       secretKey: process.env.LANGFUSE_SECRET_KEY!,
     },
     // Optional. All signed-in users can read the data when you omit it.
-    canAccess: (user) => user.email?.endsWith("@acme.com") ?? false,
+    // Gets the user and session that auth.api.getSession returns, typed from your auth instance.
+    canAccess: (user) => user.emailVerified && user.email.endsWith("@acme.com"),
     // Optional. Used only when the SDK sends no cost for a generation.
     modelPrices: [{ match: /^claude-sonnet-5.5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
     // Optional. Limits maximum size of an ingest payload after decompression.
@@ -260,6 +261,8 @@ Each read endpoint accepts one of these:
 - The host's better-auth session cookie. The user must pass `canAccess`.
 
 Without either, the answer is `401`. A signed-in user that `canAccess` refuses gets `403`.
+
+`canAccess(user, { session })` gets the `user` and `session` exactly as `auth.api.getSession` returns them: `emailVerified`, `image`, `createdAt`, the session `expiresAt`, and the additional fields of your better-auth config (for example `role`). Barnacle infers their types from `auth`. If your auth lets users sign in with an email that is not verified, check `user.emailVerified` before you trust `user.email`.
 
 ### Langfuse endpoints
 
