@@ -30,7 +30,7 @@ export interface CreateAppOptions {
 	baseURL?: string;
 	mount?: string;
 	apiKey?: BarnacleConfig["apiKey"];
-	canAccess?: BarnacleConfig["canAccess"];
+	canAccess?: BarnacleConfig<Auth>["canAccess"];
 	modelPrices?: BarnacleConfig["modelPrices"];
 }
 

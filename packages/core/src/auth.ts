@@ -64,12 +64,11 @@ export async function requireReader(
 				"Authentication required. Sign in, or send Authorization: Basic base64(publicKey:secretKey).",
 		});
 	}
-	const user: SessionUser = {
-		id: session.user.id,
-		email: session.user.email ?? null,
-		name: session.user.name ?? null,
-	};
-	if (config.canAccess && !(await config.canAccess(user))) {
+	const { user } = session;
+	if (
+		config.canAccess &&
+		!(await config.canAccess(user, { session: session.session }))
+	) {
 		throw new APIError("FORBIDDEN", {
 			message: "You do not have access to observability data",
 		});
