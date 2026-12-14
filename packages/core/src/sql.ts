@@ -1,4 +1,4 @@
-import { type Expression, type RawBuilder, sql } from "kysely";
+import { type Expression, type RawBuilder, type SqlBool, sql } from "kysely";
 
 export type Dialect = "pg" | "mysql" | "sqlite";
 
@@ -94,4 +94,18 @@ export function weekStart(
 /** Escapes `%`, `_` and `\` for a `LIKE … ESCAPE '\'` pattern. */
 export function likeEscape(value: string): string {
 	return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
+ * True when a JSON array of strings holds `value`, and null when the array is
+ * null. On Postgres it is `@>`, so a GIN index on the column applies.
+ */
+export function jsonArrayHas(
+	dialect: Dialect,
+	expr: Expression<unknown> | RawBuilder<unknown>,
+	value: string,
+): RawBuilder<SqlBool> {
+	if (dialect === "pg")
+		return sql<SqlBool>`${expr} @> cast(${JSON.stringify([value])} as jsonb)`;
+	return sql<SqlBool>`${jsonText(dialect, expr)} like ${`%${likeEscape(JSON.stringify(value))}%`} escape '\\'`;
 }

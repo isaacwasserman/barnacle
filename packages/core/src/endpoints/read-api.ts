@@ -22,7 +22,7 @@ import {
 import { traceSearch } from "../filter.js";
 import { parseMetricsQuery, runMetricsQuery } from "../metrics.js";
 import { PROJECT_ID, listObservationsV2 } from "../observations-api.js";
-import { jsonText, likeEscape } from "../sql.js";
+import { jsonArrayHas, likeEscape } from "../sql.js";
 import type { DBTables, Db, DefineBarnacleEndpoint, SvcCtx } from "../types.js";
 
 type Ctx = { context: { serviceCtx: SvcCtx } };
@@ -319,11 +319,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 							eb(`traces.${field}`, "=", query?.[field] as string),
 						),
 					...tags.map((tag) =>
-						eb(
-							sql`coalesce(${jsonText(dialect, sql.ref("traces.tags"))}, '')`,
-							"like",
-							`%${likeEscape(JSON.stringify(tag))}%`,
-						),
+						jsonArrayHas(dialect, sql.ref("traces.tags"), tag),
 					),
 				]);
 			const [rows, countRow] = await Promise.all([
