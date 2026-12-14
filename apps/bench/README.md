@@ -5,7 +5,7 @@ Measures what Barnacle adds to a host application during ingestion.
 - `src/agent.ts`: one agent process. It runs AI SDK 7 `generateText` loops with a mock model (20 ms for each call, 4 tool calls, then an answer: 15 spans for each loop). `@ai-sdk/otel` and `@langfuse/otel` export the spans.
 - `src/host.ts`: the host application. Barnacle on Postgres behind `Bun.serve`, a null OTLP endpoint, and a stats endpoint (CPU, peak memory, ingest latency).
 - `src/worker.ts`: a separate `queue` mode worker process.
-- `src/run.ts`: resets the database, runs the scenarios, and writes `results/<variant>.json`. It records agent latency and CPU, host CPU and memory, lost spans, and Postgres statements, execution time, WAL bytes, and container CPU (`pg_stat_statements`, cgroup `cpu.stat`). It also checks that each trace's totals match its observations.
+- `src/run.ts`: resets the database, runs the scenarios, and writes `results/<variant>.json` (not committed). It records agent latency and CPU, host CPU and memory, lost spans, and Postgres statements, execution time, WAL bytes, and container CPU (`pg_stat_statements`, cgroup `cpu.stat`). It also checks that each trace's totals match its observations.
 - `src/report.ts`: prints the results as Markdown tables.
 - `src/read.ts`: seeds a large traces table in a separate `bench_read` database and times the read API with each index from `setup/`.
 - `setup/*.sql`: Postgres changes to measure. `run.ts --setup a,b` runs `setup/a.sql` and `setup/b.sql` after the migration.

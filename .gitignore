@@ -5,3 +5,4 @@ dist
 *.db-wal
 .env
 packages/*/README.md
+apps/bench/results
