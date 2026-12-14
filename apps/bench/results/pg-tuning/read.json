@@ -1,0 +1,355 @@
+{
+  "traces": 200000,
+  "runs": 15,
+  "results": [
+    {
+      "variant": "baseline",
+      "buildMs": 0,
+      "indexes": [],
+      "probes": {
+        "list page 1": {
+          "runs": 15,
+          "p50": 10.7,
+          "p95": 13.9
+        },
+        "list page 200": {
+          "runs": 15,
+          "p50": 18.3,
+          "p95": 32.5
+        },
+        "list last 24h": {
+          "runs": 15,
+          "p50": 6.6,
+          "p95": 8.8
+        },
+        "free text, rare (refund-esc)": {
+          "runs": 15,
+          "p50": 234.5,
+          "p95": 351.4
+        },
+        "free text, user id": {
+          "runs": 15,
+          "p50": 202.8,
+          "p95": 257.5
+        },
+        "name:, rare": {
+          "runs": 15,
+          "p50": 115.4,
+          "p95": 169.1
+        },
+        "name:, common": {
+          "runs": 15,
+          "p50": 122.3,
+          "p95": 268.8
+        },
+        "input:, rare": {
+          "runs": 3,
+          "p50": 7046,
+          "p95": 7054
+        },
+        "input:, common": {
+          "runs": 3,
+          "p50": 7854.6,
+          "p95": 9663.5
+        },
+        "tags=vip (LIKE, today)": {
+          "runs": 15,
+          "p50": 99.8,
+          "p95": 192.9
+        },
+        "tags=vip (@>, new code), rows": {
+          "runs": 15,
+          "p50": 69,
+          "p95": 77.9
+        },
+        "tags=vip (@>, new code), count": {
+          "runs": 15,
+          "p50": 40.7,
+          "p95": 126.5
+        }
+      }
+    },
+    {
+      "variant": "ts-id-index",
+      "buildMs": 563,
+      "indexes": [
+        {
+          "name": "barnacle_traces_timestamp_id_idx",
+          "mb": 16
+        }
+      ],
+      "probes": {
+        "list page 1": {
+          "runs": 15,
+          "p50": 12.1,
+          "p95": 31.9
+        },
+        "list page 200": {
+          "runs": 15,
+          "p50": 19.5,
+          "p95": 22.4
+        },
+        "list last 24h": {
+          "runs": 15,
+          "p50": 4.3,
+          "p95": 5.6
+        },
+        "free text, rare (refund-esc)": {
+          "runs": 15,
+          "p50": 219.1,
+          "p95": 363.9
+        },
+        "free text, user id": {
+          "runs": 15,
+          "p50": 224.4,
+          "p95": 367
+        },
+        "name:, rare": {
+          "runs": 15,
+          "p50": 117.1,
+          "p95": 161.2
+        },
+        "name:, common": {
+          "runs": 15,
+          "p50": 144.3,
+          "p95": 206.5
+        },
+        "tags=vip (LIKE, today)": {
+          "runs": 15,
+          "p50": 104.1,
+          "p95": 168.3
+        },
+        "tags=vip (@>, new code), rows": {
+          "runs": 15,
+          "p50": 69.7,
+          "p95": 99.8
+        },
+        "tags=vip (@>, new code), count": {
+          "runs": 15,
+          "p50": 33.9,
+          "p95": 109.9
+        }
+      }
+    },
+    {
+      "variant": "trgm-search",
+      "buildMs": 1432,
+      "indexes": [
+        {
+          "name": "barnacle_traces_name_trgm",
+          "mb": 4
+        },
+        {
+          "name": "barnacle_traces_user_id_trgm",
+          "mb": 4
+        },
+        {
+          "name": "barnacle_traces_session_id_trgm",
+          "mb": 4
+        }
+      ],
+      "probes": {
+        "list page 1": {
+          "runs": 15,
+          "p50": 9.7,
+          "p95": 11.6
+        },
+        "list page 200": {
+          "runs": 15,
+          "p50": 15.4,
+          "p95": 17.2
+        },
+        "list last 24h": {
+          "runs": 15,
+          "p50": 3.9,
+          "p95": 4.3
+        },
+        "free text, rare (refund-esc)": {
+          "runs": 15,
+          "p50": 4.5,
+          "p95": 6.2
+        },
+        "free text, user id": {
+          "runs": 14,
+          "p50": 341.4,
+          "p95": 574.8
+        },
+        "name:, rare": {
+          "runs": 15,
+          "p50": 5.4,
+          "p95": 7.1
+        },
+        "name:, common": {
+          "runs": 15,
+          "p50": 131.3,
+          "p95": 146
+        },
+        "tags=vip (LIKE, today)": {
+          "runs": 15,
+          "p50": 102.6,
+          "p95": 296.6
+        },
+        "tags=vip (@>, new code), rows": {
+          "runs": 15,
+          "p50": 82,
+          "p95": 195.9
+        },
+        "tags=vip (@>, new code), count": {
+          "runs": 15,
+          "p50": 53.7,
+          "p95": 98.5
+        }
+      }
+    },
+    {
+      "variant": "trgm-input",
+      "buildMs": 78068,
+      "indexes": [
+        {
+          "name": "barnacle_traces_input_trgm",
+          "mb": 101
+        }
+      ],
+      "probes": {
+        "list page 1": {
+          "runs": 15,
+          "p50": 9,
+          "p95": 10
+        },
+        "list page 200": {
+          "runs": 15,
+          "p50": 15.6,
+          "p95": 57.4
+        },
+        "list last 24h": {
+          "runs": 15,
+          "p50": 4.5,
+          "p95": 5.8
+        },
+        "free text, rare (refund-esc)": {
+          "runs": 15,
+          "p50": 254.7,
+          "p95": 307.9
+        },
+        "free text, user id": {
+          "runs": 15,
+          "p50": 209.9,
+          "p95": 293.1
+        },
+        "name:, rare": {
+          "runs": 15,
+          "p50": 116.8,
+          "p95": 158.3
+        },
+        "name:, common": {
+          "runs": 15,
+          "p50": 127,
+          "p95": 165.9
+        },
+        "input:, rare": {
+          "runs": 15,
+          "p50": 14.2,
+          "p95": 34.8
+        },
+        "input:, common": {
+          "runs": 6,
+          "p50": 768.9,
+          "p95": 1096.4
+        },
+        "tags=vip (LIKE, today)": {
+          "runs": 15,
+          "p50": 82,
+          "p95": 120.3
+        },
+        "tags=vip (@>, new code), rows": {
+          "runs": 15,
+          "p50": 67.9,
+          "p95": 73.1
+        },
+        "tags=vip (@>, new code), count": {
+          "runs": 15,
+          "p50": 35.2,
+          "p95": 69.8
+        }
+      }
+    },
+    {
+      "variant": "tags-gin",
+      "buildMs": 83,
+      "indexes": [
+        {
+          "name": "barnacle_traces_tags_gin",
+          "mb": 0
+        }
+      ],
+      "probes": {
+        "list page 1": {
+          "runs": 15,
+          "p50": 11.2,
+          "p95": 15.3
+        },
+        "list page 200": {
+          "runs": 15,
+          "p50": 17.9,
+          "p95": 22.4
+        },
+        "list last 24h": {
+          "runs": 15,
+          "p50": 3.5,
+          "p95": 5
+        },
+        "free text, rare (refund-esc)": {
+          "runs": 15,
+          "p50": 223.5,
+          "p95": 302.1
+        },
+        "free text, user id": {
+          "runs": 15,
+          "p50": 205.3,
+          "p95": 286.6
+        },
+        "name:, rare": {
+          "runs": 15,
+          "p50": 111.7,
+          "p95": 174.4
+        },
+        "name:, common": {
+          "runs": 15,
+          "p50": 132.6,
+          "p95": 187.9
+        },
+        "tags=vip (LIKE, today)": {
+          "runs": 15,
+          "p50": 99,
+          "p95": 154.1
+        },
+        "tags=vip (@>, new code), rows": {
+          "runs": 15,
+          "p50": 2.2,
+          "p95": 4.8
+        },
+        "tags=vip (@>, new code), count": {
+          "runs": 15,
+          "p50": 0.5,
+          "p95": 0.8
+        }
+      }
+    }
+  ],
+  "lz4": {
+    "sizesMb": {
+      "bench_lz4": 512,
+      "barnacle_traces": 491
+    },
+    "inputScanPglz": {
+      "runs": 3,
+      "p50": 3786.2,
+      "p95": 3789.9
+    },
+    "inputScanLz4": {
+      "runs": 3,
+      "p50": 3723.5,
+      "p95": 5300.4
+    }
+  }
+}

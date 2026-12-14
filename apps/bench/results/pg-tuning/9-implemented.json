@@ -1,0 +1,87 @@
+{
+  "variant": "pg-tuning/9-implemented",
+  "config": {},
+  "results": [
+    {
+      "scenario": "serverless",
+      "agent": {
+        "procs": 4,
+        "loops": 400,
+        "spansEnded": 6000,
+        "exportErrors": 0,
+        "wallMs": 12123,
+        "loopP50Ms": 108.3,
+        "loopP95Ms": 111.6,
+        "flushP50Ms": 11.1,
+        "flushP95Ms": 18.2,
+        "finalFlushMs": 0.1,
+        "cpuMs": 5799,
+        "addedRssMb": 54.6,
+        "peakRssMb": 111.7
+      },
+      "host": {
+        "cpuMs": 5754,
+        "baselineRssMb": 62.5,
+        "peakRssMb": 149,
+        "addedRssMb": 86.5,
+        "peakHeapMb": 70.6,
+        "addedHeapMb": 61.5,
+        "ingestRequests": 6000,
+        "ingestFailures": 0,
+        "ingestP50Ms": 8,
+        "ingestP95Ms": 13.7,
+        "ingestMaxMs": 100.5
+      },
+      "worker": null,
+      "storage": {
+        "lagMs": 11,
+        "stored": 6000,
+        "lost": 0
+      },
+      "database": {
+        "statements": 48000,
+        "execMs": 6780,
+        "walMb": 11,
+        "commits": 6024,
+        "rollbacks": 0,
+        "containerCpuMs": 5343,
+        "hotUpdatePct": 95,
+        "tableMb": 8.3,
+        "traces": 400,
+        "inconsistentTraces": 0,
+        "topStatements": [
+          {
+            "calls": "6000",
+            "exec_ms": "4840.3",
+            "query": "select * from \"barnacle_traces\" where \"id\" in ($1) order by \"id\" for update"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "1198.5",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "476.3",
+            "query": "insert into \"barnacle_observations\" (\"id\", \"trace_id\", \"parent_observation_id\", \"type\", \"n"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "159.1",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "67.4",
+            "query": "select \"id\", \"input_tokens\", \"output_tokens\", \"total_tokens\", \"total_cost\" from \"barnacle_"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "32.0",
+            "query": "set local synchronous_commit = off"
+          }
+        ]
+      }
+    }
+  ]
+}

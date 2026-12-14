@@ -1,0 +1,249 @@
+{
+  "variant": "pg-tuning/5-trgm-search",
+  "config": {},
+  "results": [
+    {
+      "scenario": "batched",
+      "agent": {
+        "procs": 1,
+        "loops": 1000,
+        "spansEnded": 15000,
+        "exportErrors": 0,
+        "wallMs": 5541,
+        "loopP50Ms": 106.6,
+        "loopP95Ms": 137.3,
+        "flushP50Ms": null,
+        "flushP95Ms": null,
+        "finalFlushMs": 74.6,
+        "cpuMs": 2612,
+        "addedRssMb": 187,
+        "peakRssMb": 245.1
+      },
+      "host": {
+        "cpuMs": 1204,
+        "baselineRssMb": 62.4,
+        "peakRssMb": 193.7,
+        "addedRssMb": 131.3,
+        "peakHeapMb": 74,
+        "addedHeapMb": 64.8,
+        "ingestRequests": 30,
+        "ingestFailures": 0,
+        "ingestP50Ms": 102.3,
+        "ingestP95Ms": 229.8,
+        "ingestMaxMs": 234.7
+      },
+      "worker": null,
+      "storage": {
+        "lagMs": 8,
+        "stored": 15000,
+        "lost": 0
+      },
+      "database": {
+        "statements": 239,
+        "execMs": 779,
+        "walMb": 26.5,
+        "commits": 54,
+        "rollbacks": 0,
+        "containerCpuMs": 1857,
+        "hotUpdatePct": 4,
+        "tableMb": 21.2,
+        "traces": 1000,
+        "inconsistentTraces": 0,
+        "topStatements": [
+          {
+            "calls": "29",
+            "exec_ms": "592.4",
+            "query": "insert into \"barnacle_observations\" (\"id\", \"trace_id\", \"parent_observation_id\", \"type\", \"n"
+          },
+          {
+            "calls": "9",
+            "exec_ms": "51.5",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "9",
+            "exec_ms": "27.0",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "29",
+            "exec_ms": "25.3",
+            "query": "select \"id\", \"input_tokens\", \"output_tokens\", \"total_tokens\", \"total_cost\" from \"barnacle_"
+          },
+          {
+            "calls": "9",
+            "exec_ms": "19.7",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "29",
+            "exec_ms": "12.2",
+            "query": "insert into \"barnacle_observations\" (\"id\", \"trace_id\", \"parent_observation_id\", \"type\", \"n"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "immediate",
+      "agent": {
+        "procs": 1,
+        "loops": 1000,
+        "spansEnded": 15000,
+        "exportErrors": 0,
+        "wallMs": 5522,
+        "loopP50Ms": 105.4,
+        "loopP95Ms": 139.5,
+        "flushP50Ms": null,
+        "flushP95Ms": null,
+        "finalFlushMs": 82.3,
+        "cpuMs": 3655,
+        "addedRssMb": 185,
+        "peakRssMb": 244.6
+      },
+      "host": {
+        "cpuMs": 3014,
+        "baselineRssMb": 59.9,
+        "peakRssMb": 158.5,
+        "addedRssMb": 98.6,
+        "peakHeapMb": 78.9,
+        "addedHeapMb": 69.8,
+        "ingestRequests": 2002,
+        "ingestFailures": 0,
+        "ingestP50Ms": 65.5,
+        "ingestP95Ms": 146,
+        "ingestMaxMs": 269.6
+      },
+      "worker": null,
+      "storage": {
+        "lagMs": 5087,
+        "stored": 2002,
+        "lost": 12998
+      },
+      "database": {
+        "statements": 14014,
+        "execMs": 22486,
+        "walMb": 4.6,
+        "commits": 2067,
+        "rollbacks": 0,
+        "containerCpuMs": 2971,
+        "hotUpdatePct": 87,
+        "tableMb": 3.6,
+        "traces": 452,
+        "inconsistentTraces": 0,
+        "topStatements": [
+          {
+            "calls": "2002",
+            "exec_ms": "16119.2",
+            "query": "select * from \"barnacle_traces\" where \"id\" in ($1) order by \"id\" for update"
+          },
+          {
+            "calls": "2002",
+            "exec_ms": "6046.8",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "2002",
+            "exec_ms": "188.0",
+            "query": "insert into \"barnacle_observations\" (\"id\", \"trace_id\", \"parent_observation_id\", \"type\", \"n"
+          },
+          {
+            "calls": "2002",
+            "exec_ms": "107.1",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "2002",
+            "exec_ms": "21.4",
+            "query": "select \"id\", \"input_tokens\", \"output_tokens\", \"total_tokens\", \"total_cost\" from \"barnacle_"
+          },
+          {
+            "calls": "2002",
+            "exec_ms": "1.5",
+            "query": "commit"
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "serverless",
+      "agent": {
+        "procs": 4,
+        "loops": 400,
+        "spansEnded": 6000,
+        "exportErrors": 0,
+        "wallMs": 17747,
+        "loopP50Ms": 107.3,
+        "loopP95Ms": 112.3,
+        "flushP50Ms": 66.4,
+        "flushP95Ms": 111.3,
+        "finalFlushMs": 0.1,
+        "cpuMs": 6469,
+        "addedRssMb": 58.2,
+        "peakRssMb": 116.6
+      },
+      "host": {
+        "cpuMs": 7184,
+        "baselineRssMb": 60.1,
+        "peakRssMb": 163.1,
+        "addedRssMb": 103,
+        "peakHeapMb": 118.1,
+        "addedHeapMb": 109,
+        "ingestRequests": 6000,
+        "ingestFailures": 0,
+        "ingestP50Ms": 43.6,
+        "ingestP95Ms": 87.7,
+        "ingestMaxMs": 160.3
+      },
+      "worker": null,
+      "storage": {
+        "lagMs": 13,
+        "stored": 6000,
+        "lost": 0
+      },
+      "database": {
+        "statements": 42000,
+        "execMs": 89697,
+        "walMb": 12,
+        "commits": 6032,
+        "rollbacks": 0,
+        "containerCpuMs": 7041,
+        "hotUpdatePct": 87,
+        "tableMb": 8.8,
+        "traces": 400,
+        "inconsistentTraces": 0,
+        "topStatements": [
+          {
+            "calls": "6000",
+            "exec_ms": "65652.0",
+            "query": "select * from \"barnacle_traces\" where \"id\" in ($1) order by \"id\" for update"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "23307.2",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "408.6",
+            "query": "insert into \"barnacle_observations\" (\"id\", \"trace_id\", \"parent_observation_id\", \"type\", \"n"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "253.6",
+            "query": "insert into \"barnacle_traces\" (\"id\", \"name\", \"user_id\", \"session_id\", \"environment\", \"rele"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "67.7",
+            "query": "select \"id\", \"input_tokens\", \"output_tokens\", \"total_tokens\", \"total_cost\" from \"barnacle_"
+          },
+          {
+            "calls": "6000",
+            "exec_ms": "4.4",
+            "query": "begin"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -7,6 +7,8 @@ import pg from "pg";
  * Postgres metrics. Needs the Postgres container from the README.
  *
  *   bun src/run.ts --variant baseline --scenarios off,sdk-null,batched
+ *
+ * `--setup a,b` runs `setup/a.sql` and `setup/b.sql` after the migration.
  */
 const { values } = parseArgs({
 	options: {
@@ -19,6 +21,7 @@ const { values } = parseArgs({
 		worker: { type: "boolean", default: false },
 		"worker-process": { type: "boolean", default: false },
 		scale: { type: "string", default: "1" },
+		setup: { type: "string", default: "" },
 	},
 });
 
@@ -127,7 +130,14 @@ async function resetDatabase() {
 	await q("drop schema public cascade");
 	await q("create schema public");
 	await q("create extension if not exists pg_stat_statements");
+	await q(
+		"do $$ begin execute format('alter database %I reset all', current_database()); end $$",
+	);
 	await db.query(MIGRATION);
+	for (const name of values.setup.split(",").filter(Boolean))
+		await db.query(
+			readFileSync(new URL(`../setup/${name}.sql`, import.meta.url), "utf8"),
+		);
 	await q("checkpoint");
 	await q("select pg_stat_statements_reset()");
 	await q("select pg_stat_reset()");
@@ -184,6 +194,9 @@ async function dbMetrics(before: Awaited<ReturnType<typeof dbSnapshot>>) {
 		   from barnacle_observations group by trace_id
 		 ) o on o.trace_id = t.id`,
 	);
+	const [updates] = await q<{ upd: string; hot: string }>(
+		"select coalesce(sum(n_tup_upd),0) as upd, coalesce(sum(n_tup_hot_upd),0) as hot from pg_stat_user_tables where relname in ('barnacle_traces', 'barnacle_observations')",
+	);
 	const delta = (key: string) =>
 		Number(after.stat[key] ?? 0) - Number(before.stat[key] ?? 0);
 	return {
@@ -193,6 +206,9 @@ async function dbMetrics(before: Awaited<ReturnType<typeof dbSnapshot>>) {
 		commits: delta("xact_commit"),
 		rollbacks: delta("xact_rollback"),
 		containerCpuMs: Math.round(after.cpuMs - before.cpuMs),
+		hotUpdatePct: Number(updates?.upd)
+			? Math.round((Number(updates?.hot) / Number(updates?.upd)) * 100)
+			: null,
 		tableMb: Math.round((Number(size?.bytes ?? 0) / 1024 / 1024) * 10) / 10,
 		traces: Number(consistency?.traces ?? 0),
 		inconsistentTraces: Number(consistency?.bad ?? 0),
@@ -345,6 +361,9 @@ async function runScenario(scenario: Scenario) {
 				: { lagMs: 0, stored: 0 };
 		const hostStats = await (await fetch(`${host.url}/stats`)).json();
 		const workerStats = await worker?.stop();
+		// Closed sessions send their pending table statistics.
+		host.proc.kill();
+		await host.proc.exited;
 		const database =
 			scenario.target === "barnacle" ? await dbMetrics(before) : null;
 		const loopP50 = agents.map((a) => a.loopMs.p50);
@@ -407,9 +426,13 @@ for (const name of values.scenarios.split(",")) {
 	process.stderr.write(`${JSON.stringify(result)}\n`);
 }
 
-mkdirSync(new URL("../results/", import.meta.url), { recursive: true });
+const resultFile = new URL(
+	`../results/${values.variant}.json`,
+	import.meta.url,
+);
+mkdirSync(new URL("./", resultFile), { recursive: true });
 writeFileSync(
-	new URL(`../results/${values.variant}.json`, import.meta.url),
+	resultFile,
 	JSON.stringify(
 		{ variant: values.variant, config: JSON.parse(values.config), results },
 		null,
