@@ -1,5 +1,12 @@
 # @barnacle/core
 
+## 0.4.0
+
+### Minor Changes
+
+- f677e5f: `canAccess` now gets the full better-auth user (including `emailVerified`, `image`, timestamps, and the host's additional fields) and a second argument `{ session }`. Barnacle infers both types from the `auth` instance. Callbacks such as `({ email }) => ...` continue to work.
+- 3eb5bdb: Postgres: ingestion commits with `synchronous_commit = off`, which makes each write about 5x faster. Tag filters use `@>`. The new optional `migrations/postgres-search-indexes.sql` adds trigram and GIN indexes for trace search and tag filters.
+
 ## 0.3.2
 
 ## 0.3.1
