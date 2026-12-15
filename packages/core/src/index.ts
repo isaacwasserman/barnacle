@@ -18,7 +18,7 @@ import {
 } from "./ingestion.js";
 import { createMcpEndpoint } from "./mcp.js";
 import { barnacleSchema } from "./schema.js";
-import type { AuthLike, BarnacleConfig } from "./types.js";
+import type { AuthLike, BarnacleConfig, McpConfig } from "./types.js";
 
 export {
 	DEFAULT_MAX_INGESTION_BYTES,
@@ -40,6 +40,7 @@ export type {
 	CanAccessContext,
 	IngestionConfig,
 	Level,
+	McpConfig,
 	ModelPrice,
 	ObservationType,
 	SessionRecord,
@@ -76,6 +77,15 @@ const configSchema = z.object({
 		.custom<BarnacleConfig["canAccess"]>(
 			(v) => v == null || typeof v === "function",
 		)
+		.optional(),
+	mcp: z
+		.object({
+			authorizationServers: z.array(z.url()).min(1),
+			scopes: z.array(z.string().min(1)).optional(),
+			verifyToken: z.custom<McpConfig["verifyToken"]>(
+				(v) => typeof v === "function",
+			),
+		})
 		.optional(),
 	modelPrices: z
 		.array(
@@ -202,10 +212,7 @@ export function createBarnacle<A extends AuthLike>(options: BarnacleArgs<A>) {
 			const basePath = handlerOptions.basePath.replace(/\/$/, "");
 			const mcp = createMcpEndpoint(options.config, basePath, handler.handle);
 			return {
-				handle: (request: Request) =>
-					new URL(request.url).pathname === `${basePath}/mcp`
-						? mcp(request)
-						: handler.handle(request),
+				handle: (request: Request) => mcp(request) ?? handler.handle(request),
 			};
 		},
 		/**

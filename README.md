@@ -274,7 +274,7 @@ Each read endpoint accepts one of these:
 
 Without either, the answer is `401`. A signed-in user that `canAccess` refuses gets `403`.
 
-`canAccess(user, { session })` gets the `user` and `session` exactly as `auth.api.getSession` returns them: `emailVerified`, `image`, `createdAt`, the session `expiresAt`, and the additional fields of your better-auth config (for example `role`). Barnacle infers their types from `auth`. If your auth lets users sign in with an email that is not verified, check `user.emailVerified` before you trust `user.email`.
+`canAccess(user, { session })` gets the `user` and `session` exactly as `auth.api.getSession` returns them: `emailVerified`, `image`, `createdAt`, the session `expiresAt`, and the additional fields of your better-auth config (for example `role`). Barnacle infers their types from `auth`. For an [MCP](#mcp-server) request, `session` is `undefined`. If your auth lets users sign in with an email that is not verified, check `user.emailVerified` before you trust `user.email`.
 
 ### Langfuse endpoints
 
@@ -337,10 +337,42 @@ const page = await client("/api/public/v2/traces", { query: { q: "level:ERROR", 
 
 ### MCP server
 
-`POST <basePath>/mcp` is a read-only MCP server (Streamable HTTP, stateless). It accepts only the key pair as `Authorization: Basic`; a session cookie gets `401`. It has one tool, `query`: `{ target, id?, params? }`. `target` is `observations`, `metrics`, `traces`, `trace`, `sessions`, `session`, or `users`. `params` holds the query parameters of that read endpoint; for `metrics` it is the metrics query object. The tool returns the endpoint's JSON.
+`POST <basePath>/mcp` is a read-only MCP server (Streamable HTTP, stateless). It is off until you set `mcp` in the config; without it, the path answers `404`.
+
+The MCP server accepts only OAuth access tokens (`Authorization: Bearer`). The key pair and the session cookie get `401`. Barnacle is an OAuth resource server only: your authorization server (for example the better-auth `oauth-provider` plugin, Auth0, Clerk, or WorkOS) issues the tokens, and `verifyToken` checks them.
+
+```ts
+import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
+
+const resourceClient = oauthProviderResourceClient(auth).getActions();
+
+createBarnacle({
+  // ...
+  config: {
+    // ...
+    mcp: {
+      authorizationServers: ["https://your.app/api/auth"],
+      scopes: ["barnacle:read"], // optional
+      async verifyToken(token, { resource }) {
+        const payload = await resourceClient.verifyBearerToken(token, {
+          verifyOptions: { audience: resource },
+          requiredScopes: ["barnacle:read"],
+        });
+        return payload.sub ? (await auth.$context).internalAdapter.findUserById(payload.sub) : null;
+      },
+    },
+  },
+});
+```
+
+`verifyToken(token, { resource, request })` returns the user that the token was issued to, or `null`. It must refuse a token whose audience is not `resource`, the URL of the MCP server. When it returns `null` or throws, the answer is `401`. Barnacle then calls `canAccess(user, { session: undefined })`; when it refuses the user, the answer is `403`.
+
+A request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata="<origin><basePath>/.well-known/oauth-protected-resource"`. MCP clients read that protected resource metadata (RFC 9728) to find the authorization server. Barnacle also serves it at `/.well-known/oauth-protected-resource<basePath>/mcp` if your host routes that path to the handler.
+
+The server has one tool, `query`: `{ target, id?, params? }`. `target` is `observations`, `metrics`, `traces`, `trace`, `sessions`, `session`, or `users`. `params` holds the query parameters of that read endpoint; for `metrics` it is the metrics query object. The tool returns the endpoint's JSON.
 
 ```json
-{ "mcpServers": { "barnacle": { "type": "http", "url": "https://your.app/api/observability/mcp", "headers": { "Authorization": "Basic <base64(publicKey:secretKey)>" } } } }
+{ "mcpServers": { "barnacle": { "type": "http", "url": "https://your.app/api/observability/mcp" } } }
 ```
 
 ## Aliases
