@@ -1,5 +1,15 @@
 # @barnacle/react
 
+## 0.6.0
+
+### Minor Changes
+
+- c2ee591: When the MCP server is on, the portal header has a menu button at the right end. Its "Connect MCP" item opens a view with the MCP server URL. The portal reads the URL from `<baseUrl>/.well-known/oauth-protected-resource`; when that answers `404`, the menu button does not show.
+
+### Patch Changes
+
+- @barnacle/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
