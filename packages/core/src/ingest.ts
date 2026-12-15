@@ -348,8 +348,9 @@ const SEVERITY: Record<string, number> = { DEFAULT: 0, WARNING: 1, ERROR: 2 };
 
 /**
  * Adds a batch to a trace's stored totals. A re-sent observation adds the
- * difference to its earlier version. The level only goes up, so a re-sent
- * observation that drops from ERROR does not lower it.
+ * difference to its earlier version. Only roots set the level, because a
+ * failed child such as a tool call is often recovered from. The level only
+ * goes up, so a re-sent root that drops from ERROR does not lower it.
  */
 export function addToTotals<T extends Totals>(
 	totals: T,
@@ -370,7 +371,10 @@ export function addToTotals<T extends Totals>(
 		if (row.startTime < next.timestamp) next.timestamp = row.startTime;
 		if (row.endTime && (!next.endTime || row.endTime > next.endTime))
 			next.endTime = row.endTime;
-		if ((SEVERITY[row.level] ?? 0) > (SEVERITY[next.level] ?? 0))
+		if (
+			!row.parentObservationId &&
+			(SEVERITY[row.level] ?? 0) > (SEVERITY[next.level] ?? 0)
+		)
 			next.level = row.level;
 	}
 	next.latencyMs = next.endTime

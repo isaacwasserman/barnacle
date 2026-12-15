@@ -589,6 +589,34 @@ describe("read API", () => {
 		);
 	});
 
+	test("a failed child does not set the trace level", async () => {
+		const { handler } = createTestService();
+		await ingest(
+			handler,
+			exportRequest([
+				span({
+					traceId: T1,
+					spanId: "1000000000000001",
+					name: "agent",
+					startMs: 0,
+				}),
+				span({
+					traceId: T1,
+					spanId: "1000000000000002",
+					parentSpanId: "1000000000000001",
+					name: "tool",
+					startMs: 100,
+					error: "query rejected",
+				}),
+			]),
+		);
+		const { body } = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body.level).toBe("DEFAULT");
+		expect(body.observations.find((o: any) => o.name === "tool").level).toBe(
+			"ERROR",
+		);
+	});
+
 	test("lists and searches traces", async () => {
 		const { handler } = await seeded();
 		const all = await read(handler, "/api/public/v2/traces");

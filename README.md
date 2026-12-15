@@ -367,7 +367,7 @@ await barnacle.serviceMethods.deleteTracesBefore({ before: new Date(Date.now() -
 ## Notes
 
 - Costs are stored as floats (USD).
-- Trace totals (tokens, cost, observation count, latency) are updated by addition when observations arrive. A trace's level only goes up: a re-sent observation that changes from `ERROR` to `DEFAULT` does not lower it.
+- Trace totals (tokens, cost, observation count, latency) are updated by addition when observations arrive. A trace's level comes only from its root observations, so a failed child such as a tool call does not mark the trace as `ERROR`. The level only goes up: a re-sent root that changes from `ERROR` to `DEFAULT` does not lower it.
 - Writes for one trace lock that trace's row. In `inline` mode, an SDK that sends each span in its own request (`exportMode: "immediate"`) makes the requests of one trace wait for each other. `buffer` and `queue` mode write many requests in one batch and avoid this.
 - AI SDK agent spans (`gen_ai.operation.name` `invoke_agent` or `agent_step`) repeat the usage of their model calls. Barnacle stores them as `AGENT` observations without model, usage, or cost, so the trace does not count the tokens two times.
 - Time buckets in metrics queries use UTC. Weeks start on Monday.
