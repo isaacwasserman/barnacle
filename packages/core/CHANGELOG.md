@@ -1,5 +1,16 @@
 # @barnacle/core
 
+## 0.5.0
+
+### Minor Changes
+
+- 068e08d: Track cached input tokens and their cost. Ingestion reads cache reads and writes from the OTel GenAI, AI SDK, and OpenInference attributes and stores them as `input_cache_read` and `input_cache_creation`, or as `input_cache_creation_5m` and `input_cache_creation_1h` when the AI SDK's Anthropic provider metadata has the TTL split. `input` now holds only uncached tokens. `ModelPrice` takes `prices` per usage type, as Langfuse model prices do, and `inputPerToken` and `outputPerToken` are optional. A cache type without a price uses the input price. The `observations` metrics view has the measures `cacheReadTokens` and `cacheWriteTokens`. `barnacle.backfillCacheUsage()` applies this to observations stored before. The portal shows cached tokens in the overview and on each observation.
+- fdaa9f1: The MCP server requires user OAuth access tokens and no longer accepts the key pair. Turn it on with the new `mcp` config: `authorizationServers`, optional `scopes`, and `verifyToken`, which checks a token from your authorization server and returns its user. Without `mcp`, `<basePath>/mcp` answers `404`. Barnacle serves the OAuth protected resource metadata (RFC 9728) at `<basePath>/.well-known/oauth-protected-resource`. The token's user must pass `canAccess`, which gets `session: undefined` for an MCP request, so the type of `session` is now `AuthSession | undefined`.
+- 14e9a09: A trace's level now comes only from its root observations. A failed child, such as a tool call, no longer marks the full trace as ERROR. Traces stored before this change keep their level.
+- 9bb2786: Read the tools that are available to an LLM call from `gen_ai.tool.definitions` (OpenTelemetry GenAI), `ai.prompt.tools` (Vercel AI SDK), and `llm.tools.*` (OpenInference). They go into the observation input in the `{ messages, tools }` shape that Langfuse SDKs log. The Pretty view of the input shows a list of the tools above the messages; you can collapse the list, and you can expand each tool to see its schema.
+
+  The portal detail panels are more compact: each input, output, usage, and metadata section can collapse, the Pretty and JSON tabs are icons, and the Copy JSON button is an icon. The Copy JSON button is no longer cut off at the right edge of the trace details panel.
+
 ## 0.4.0
 
 ### Minor Changes
