@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { extractMessages, pairToolResults } from "./messages.js";
+import { extractMessages, extractTools, pairToolResults } from "./messages.js";
 
 test("reads OpenTelemetry GenAI parts and pairs tool results", () => {
 	const messages = extractMessages([
@@ -93,4 +93,25 @@ test("reads OpenAI, AI SDK, and Anthropic tool shapes", () => {
 test("returns null for values that are not messages", () => {
 	expect(extractMessages({ query: "x" })).toBeNull();
 	expect(extractMessages([])).toBeNull();
+});
+
+test("reads OpenTelemetry, OpenAI, Anthropic, and AI SDK tool definitions", () => {
+	const schema = { type: "object" };
+	expect(
+		extractTools({
+			messages: [],
+			tools: [
+				{ type: "function", name: "a", description: "A", parameters: schema },
+				{ type: "function", function: { name: "b", parameters: schema } },
+				{ name: "c", input_schema: schema },
+				{ type: "function", name: "d", inputSchema: schema },
+			],
+		}),
+	).toEqual([
+		{ name: "a", description: "A", schema },
+		{ name: "b", description: undefined, schema },
+		{ name: "c", description: undefined, schema },
+		{ name: "d", description: undefined, schema },
+	]);
+	expect(extractTools([{ role: "user", content: "x" }])).toBeNull();
 });

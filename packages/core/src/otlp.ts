@@ -404,6 +404,26 @@ function resolveModelParameters(
 	return cleaned && Object.keys(cleaned).length ? cleaned : undefined;
 }
 
+function resolveTools(attrs: Attributes): unknown[] | undefined {
+	const value = parseMaybeJson(
+		attrs.get("gen_ai.tool.definitions", "ai.prompt.tools"),
+	);
+	const tools = Array.isArray(value)
+		? value.map(parseMaybeJson)
+		: attrs.indexed("llm.tools")?.map((row) => row["tool.json_schema"] ?? row);
+	return tools?.length ? tools : undefined;
+}
+
+/** Adds tool definitions to the input in the `{ messages, tools }` shape that Langfuse SDKs log. */
+function withTools(input: unknown, tools: unknown[] | undefined): unknown {
+	if (!tools) return input;
+	if (input === undefined) return { tools };
+	if (Array.isArray(input)) return { messages: input, tools };
+	if (input && typeof input === "object")
+		return "tools" in input ? input : { ...input, tools };
+	return { input, tools };
+}
+
 function resolveInput(attrs: Attributes): unknown {
 	const explicit = attrs.get("langfuse.observation.input");
 	if (explicit !== undefined) return parseMaybeJson(explicit);
@@ -534,7 +554,7 @@ function parseSpan(
 		(span.status?.message || undefined) ??
 		(isError ? exceptionMessage(span) : undefined);
 
-	const input = resolveInput(attrs);
+	const input = withTools(resolveInput(attrs), resolveTools(attrs));
 	const output = resolveOutput(attrs);
 	const observationMetadata = resolveMetadata(
 		attrs,

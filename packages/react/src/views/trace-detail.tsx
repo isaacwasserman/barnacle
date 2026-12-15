@@ -689,7 +689,7 @@ export function TraceDetailView({ id }: { id: string }) {
 						onReset={panel.reset}
 						label="Resize the details panel"
 					/>
-					<div className="min-w-0 pt-5 xl:max-h-screen xl:overflow-y-auto xl:pl-4">
+					<div className="min-w-0 pt-5 xl:max-h-screen xl:overflow-y-auto xl:pr-0.5 xl:pl-4">
 						{observation ? (
 							<ObservationPanel observation={observation} />
 						) : (

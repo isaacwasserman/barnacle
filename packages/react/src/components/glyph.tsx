@@ -60,6 +60,24 @@ const GLYPHS = {
 		".aaaaa.",
 		"..aaa..",
 	],
+	text: [
+		"aaaaaaa",
+		".......",
+		"aaaaa..",
+		".......",
+		"aaaaaaa",
+		".......",
+		"aaaa...",
+	],
+	braces: [
+		".aa.aa.",
+		".a...a.",
+		".a...a.",
+		"a.....a",
+		".a...a.",
+		".a...a.",
+		".aa.aa.",
+	],
 	lock: [".aaa.", "a...a", "a...a", "aaaaa", "aabaa", "aabaa", "aaaaa"],
 } as const;
 
