@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { APIError } from "better-call";
-import type { BarnacleConfig, SessionUser } from "./types.js";
+import type { BarnacleConfig, SessionRecord, SessionUser } from "./types.js";
 
 function same(a: string, b: string): boolean {
 	const left = Buffer.from(a);
@@ -40,6 +40,16 @@ export function requireApiKey(config: BarnacleConfig, headers: Headers): void {
 	}
 }
 
+export const NO_ACCESS = "You do not have access to observability data";
+
+export async function canRead(
+	config: BarnacleConfig,
+	user: SessionUser,
+	session: SessionRecord | undefined,
+): Promise<boolean> {
+	return !config.canAccess || config.canAccess(user, { session });
+}
+
 export type Reader =
 	| { kind: "apiKey" }
 	| { kind: "session"; user: SessionUser };
@@ -65,13 +75,8 @@ export async function requireReader(
 		});
 	}
 	const { user } = session;
-	if (
-		config.canAccess &&
-		!(await config.canAccess(user, { session: session.session }))
-	) {
-		throw new APIError("FORBIDDEN", {
-			message: "You do not have access to observability data",
-		});
+	if (!(await canRead(config, user, session.session))) {
+		throw new APIError("FORBIDDEN", { message: NO_ACCESS });
 	}
 	return { kind: "session", user };
 }

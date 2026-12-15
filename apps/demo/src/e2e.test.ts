@@ -18,7 +18,7 @@ beforeAll(async () => {
 		canAccess: (user, { session }) =>
 			user.emailVerified &&
 			user.email.endsWith("@acme.test") &&
-			session.userId === user.id,
+			session?.userId === user.id,
 		modelPrices: [
 			{
 				match: "claude-haiku-5-5",

@@ -80,7 +80,29 @@ export type AuthSession<A extends AuthLike = AuthLike> = SessionOf<A> extends {
 
 /** The second argument of `canAccess`. */
 export interface CanAccessContext<A extends AuthLike = AuthLike> {
-	session: AuthSession<A>;
+	/** Undefined when the request uses an MCP OAuth access token. */
+	session: AuthSession<A> | undefined;
+}
+
+/**
+ * Turns on the MCP server at `<basePath>/mcp`. Barnacle is an OAuth resource
+ * server only: an external authorization server issues the tokens, and
+ * `verifyToken` checks them.
+ */
+export interface McpConfig<A extends AuthLike = AuthLike> {
+	/** Issuer URLs of the authorization servers that issue tokens for the MCP server. */
+	authorizationServers: string[];
+	/** Scopes that MCP clients must request. */
+	scopes?: string[];
+	/**
+	 * Checks an OAuth access token. Returns the user that the token was issued
+	 * to, or null when the token is not valid. It must refuse a token whose
+	 * audience is not `resource`, the URL of the MCP server.
+	 */
+	verifyToken(
+		token: string,
+		context: { resource: string; request: Request },
+	): Promise<AuthUser<A> | null>;
 }
 
 export type CanAccess<A extends AuthLike = AuthLike> = (
@@ -124,10 +146,13 @@ export type BarnacleConfig<A extends AuthLike = AuthLike> = {
 	/**
 	 * Decides if a signed-in user can read the data. It gets the user and the
 	 * session exactly as `auth.api.getSession` returns them, so the host's
-	 * additional user fields are typed. When you omit it, all signed-in users
-	 * can read the data.
+	 * additional user fields are typed. For an MCP request, it gets the user
+	 * from `mcp.verifyToken` and no session. When you omit it, all signed-in
+	 * users can read the data.
 	 */
 	canAccess?: CanAccess<A>;
+	/** Turns on the MCP server. Without it, `<basePath>/mcp` answers 404. */
+	mcp?: McpConfig<A>;
 	/** Prices that Barnacle uses to calculate cost when the SDK sends none. */
 	modelPrices?: ModelPrice[];
 	/** Largest OTLP request body that the ingestion endpoint accepts. Default 10 MiB. */

@@ -1001,14 +1001,37 @@ describe("aliases", () => {
 });
 
 describe("MCP", () => {
+	const RESOURCE = `http://localhost${MOUNT}/mcp`;
+	const METADATA = `http://localhost${MOUNT}/.well-known/oauth-protected-resource`;
+	const MCP_CONFIG = {
+		authorizationServers: ["https://auth.example.com"],
+		scopes: ["barnacle:read"],
+		async verifyToken(token: string, { resource }: { resource: string }) {
+			if (resource !== RESOURCE || !token.startsWith("token-")) return null;
+			const id = token.slice("token-".length);
+			if (id === "throws") throw new Error("verifier failed");
+			return {
+				id,
+				email: `${id}@example.com`,
+				name: id,
+				emailVerified: true,
+				role: "member",
+			};
+		},
+	};
+
+	function withMcp(config: Parameters<typeof seeded>[0] = {}) {
+		return seeded({ mcp: MCP_CONFIG, ...config });
+	}
+
 	async function mcp(
 		handler: Handler,
 		method: string,
 		params: Record<string, unknown> = {},
-		authorization = basicAuth(),
+		authorization = "Bearer token-alice",
 	) {
 		const res = await handler.handle(
-			new Request(`http://localhost${MOUNT}/mcp`, {
+			new Request(RESOURCE, {
 				method: "POST",
 				headers: {
 					authorization,
@@ -1023,7 +1046,7 @@ describe("MCP", () => {
 		const data = text.startsWith("{")
 			? text
 			: (text.match(/^data: (.*)$/m)?.[1] ?? "null");
-		return { status: res.status, body: JSON.parse(data) };
+		return { status: res.status, headers: res.headers, body: JSON.parse(data) };
 	}
 
 	async function call(handler: Handler, args: Record<string, unknown>) {
@@ -1038,27 +1061,71 @@ describe("MCP", () => {
 		};
 	}
 
-	test("needs the key pair; a session is not enough", async () => {
+	test("is off without mcp config", async () => {
 		const { handler } = await seeded();
-		const none = await handler.handle(
-			new Request(`http://localhost${MOUNT}/mcp`, {
+		const { status } = await mcp(handler, "tools/list");
+		expect(status).toBe(404);
+		const metadata = await handler.handle(new Request(METADATA));
+		expect(metadata.status).toBe(404);
+	});
+
+	test("serves protected resource metadata", async () => {
+		const { handler } = await withMcp();
+		for (const url of [
+			METADATA,
+			`http://localhost/.well-known/oauth-protected-resource${MOUNT}/mcp`,
+		]) {
+			const res = await handler.handle(new Request(url));
+			expect(res.status).toBe(200);
+			expect(res.headers.get("access-control-allow-origin")).toBe("*");
+			expect(await res.json()).toEqual({
+				resource: RESOURCE,
+				resource_name: "Barnacle",
+				authorization_servers: ["https://auth.example.com"],
+				scopes_supported: ["barnacle:read"],
+				bearer_methods_supported: ["header"],
+			});
+		}
+	});
+
+	test("needs a valid bearer token; the key pair and a session are refused", async () => {
+		const { handler } = await withMcp();
+		const challenge = `Bearer resource_metadata="${METADATA}", scope="barnacle:read"`;
+
+		for (const authorization of ["", basicAuth()]) {
+			const res = await mcp(handler, "tools/list", {}, authorization);
+			expect(res.status).toBe(401);
+			expect(res.headers.get("www-authenticate")).toBe(challenge);
+		}
+		const session = await handler.handle(
+			new Request(RESOURCE, {
 				method: "POST",
 				headers: { "x-test-user": "alice" },
 			}),
 		);
-		expect(none.status).toBe(401);
-		expect(none.headers.get("www-authenticate")).toContain("Basic");
-		const wrong = await mcp(
-			handler,
-			"tools/list",
-			{},
-			basicAuth({ ...KEYS, secretKey: "nope" }),
-		);
-		expect(wrong.status).toBe(401);
+		expect(session.status).toBe(401);
+
+		for (const token of ["wrong", "token-throws"]) {
+			const res = await mcp(handler, "tools/list", {}, `Bearer ${token}`);
+			expect(res.status).toBe(401);
+			expect(res.headers.get("www-authenticate")).toBe(
+				`${challenge}, error="invalid_token"`,
+			);
+		}
+	});
+
+	test("applies canAccess to the token's user", async () => {
+		const { handler } = await withMcp({
+			canAccess: (user, { session }) =>
+				user.id === "alice" && session === undefined,
+		});
+		expect((await mcp(handler, "tools/list")).status).toBe(200);
+		const bob = await mcp(handler, "tools/list", {}, "Bearer token-bob");
+		expect(bob.status).toBe(403);
 	});
 
 	test("lists one read-only query tool", async () => {
-		const { handler } = await seeded();
+		const { handler } = await withMcp();
 		const { status, body } = await mcp(handler, "tools/list");
 		expect(status).toBe(200);
 		expect(body.result.tools.map((t: { name: string }) => t.name)).toEqual([
@@ -1068,7 +1135,7 @@ describe("MCP", () => {
 	});
 
 	test("query returns the read API output for each target", async () => {
-		const { handler } = await seeded();
+		const { handler } = await withMcp();
 		const filter = [
 			{ type: "string", column: "name", operator: "contains", value: "chat" },
 		];
@@ -1111,7 +1178,7 @@ describe("MCP", () => {
 	});
 
 	test("query reports read API errors as tool errors", async () => {
-		const { handler } = await seeded();
+		const { handler } = await withMcp();
 		const missing = await call(handler, { target: "trace", id: "nope" });
 		expect(missing.isError).toBe(true);
 		const bad = await call(handler, {
