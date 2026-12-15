@@ -2,7 +2,9 @@ import { useState } from "react";
 import {
 	type ChatMessage,
 	type MessagePart,
+	type ToolDefinition,
 	extractMessages,
+	extractTools,
 	pairToolResults,
 } from "../lib/messages.js";
 import { cn } from "../lib/utils.js";
@@ -133,13 +135,80 @@ function Parts({
 	});
 }
 
-function Messages({ messages }: { messages: ChatMessage[] }) {
+function Tool({ tool }: { tool: ToolDefinition }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className="flex min-w-0 flex-col gap-1">
+			<button
+				type="button"
+				onClick={() => setOpen(!open)}
+				aria-expanded={open}
+				className="flex min-w-0 items-baseline gap-2 text-left text-[13px] leading-relaxed"
+			>
+				<Glyph
+					name={open ? "down" : "right"}
+					size={1.5}
+					className="w-2.5 shrink-0 text-dim"
+				/>
+				<span className="shrink-0 font-mono text-volume">{tool.name}</span>
+				{tool.description ? (
+					<span className={cn("min-w-0 text-dim", !open && "truncate")}>
+						{tool.description}
+					</span>
+				) : null}
+			</button>
+			{open && tool.schema !== undefined ? (
+				<JsonView value={tool.schema} className="min-w-0" />
+			) : null}
+		</div>
+	);
+}
+
+function Tools({ tools }: { tools: ToolDefinition[] }) {
+	const [open, setOpen] = useState(true);
+	return (
+		<div className="grid grid-cols-1 gap-1 py-1.5 @md:grid-cols-[84px_minmax(0,1fr)] @md:gap-3">
+			<button
+				type="button"
+				onClick={() => setOpen(!open)}
+				aria-expanded={open}
+				className="flex items-center gap-1.5 self-start pt-0.5 text-left text-[13px] text-dim hover:text-ink"
+			>
+				<Glyph
+					name={open ? "down" : "right"}
+					size={1.5}
+					className="w-2.5 shrink-0"
+				/>
+				Tools
+			</button>
+			{open ? (
+				<div className="flex min-w-0 flex-col gap-1">
+					{tools.map((tool, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: tool names can repeat
+						<Tool key={i} tool={tool} />
+					))}
+				</div>
+			) : (
+				<div className="truncate pt-0.5 text-[13px] text-dim">
+					{tools.length} {tools.length === 1 ? "tool" : "tools"}:{" "}
+					{tools.map((tool) => tool.name).join(", ")}
+				</div>
+			)}
+		</div>
+	);
+}
+
+function Messages({
+	messages,
+	tools,
+}: { messages: ChatMessage[]; tools: ToolDefinition[] | null }) {
 	const { results, visible } = pairToolResults(messages);
 	const [showAll, setShowAll] = useState(false);
 	const hidden =
 		!showAll && visible.length > FOLD_KEEP + 1 ? visible.length - FOLD_KEEP : 0;
 	return (
 		<div className="@container flex flex-col">
+			{tools ? <Tools tools={tools} /> : null}
 			{hidden ? (
 				<button
 					type="button"
@@ -187,7 +256,9 @@ export function IoView({
 	emptyText = "No data",
 }: { label: string; value: unknown; emptyText?: string }) {
 	const messages = extractMessages(value);
+	const tools = messages && extractTools(value);
 	const [mode, setMode] = useState<"pretty" | "json">("pretty");
+	const [open, setOpen] = useState(true);
 	const empty =
 		value === null ||
 		value === undefined ||
@@ -195,17 +266,39 @@ export function IoView({
 	return (
 		<section className="flex flex-col gap-2 py-3.5">
 			<div className="flex items-center justify-between gap-2">
-				<h4 className="text-[13px] text-dim">{label}</h4>
+				<h4 className="text-[13px] text-dim">
+					<button
+						type="button"
+						onClick={() => setOpen(!open)}
+						aria-expanded={open}
+						className="flex items-center gap-1.5 hover:text-ink"
+					>
+						<Glyph
+							name={open ? "down" : "right"}
+							size={1.5}
+							className="w-2.5 shrink-0"
+						/>
+						{label}
+					</button>
+				</h4>
 				{empty ? null : (
 					<div className="flex items-center gap-1">
-						{typeof value === "object" ? (
+						{open && typeof value === "object" ? (
 							<SegmentedTabs
 								size="sm"
 								value={mode}
 								onChange={setMode}
 								options={[
-									{ value: "pretty", label: "Pretty" },
-									{ value: "json", label: "JSON" },
+									{
+										value: "pretty",
+										label: <Glyph name="text" size={1.5} />,
+										title: "Pretty",
+									},
+									{
+										value: "json",
+										label: <Glyph name="braces" size={1.5} />,
+										title: "JSON",
+									},
 								]}
 							/>
 						) : null}
@@ -213,7 +306,7 @@ export function IoView({
 					</div>
 				)}
 			</div>
-			<div>
+			<div hidden={!open}>
 				{empty ? (
 					<div className="text-sm text-faint">{emptyText}</div>
 				) : typeof value === "string" ? (
@@ -223,7 +316,7 @@ export function IoView({
 						{JSON.stringify(value, null, 2)}
 					</pre>
 				) : messages ? (
-					<Messages messages={messages} />
+					<Messages messages={messages} tools={tools} />
 				) : (
 					<JsonView value={value} />
 				)}

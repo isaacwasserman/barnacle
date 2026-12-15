@@ -196,3 +196,27 @@ export function pairToolResults(messages: ChatMessage[]) {
 	}
 	return { results, visible };
 }
+
+export type ToolDefinition = {
+	name: string;
+	description?: string;
+	schema?: unknown;
+};
+
+/**
+ * Reads the `tools` of a `{ messages, tools }` input in the OpenTelemetry
+ * GenAI, OpenAI, Anthropic, and AI SDK shapes.
+ */
+export function extractTools(value: unknown): ToolDefinition[] | null {
+	if (!isRecord(value) || !Array.isArray(value.tools)) return null;
+	const tools = value.tools.filter(isRecord).map((raw) => {
+		const tool = isRecord(raw.function) ? raw.function : raw;
+		return {
+			name: typeof tool.name === "string" ? tool.name : "tool",
+			description:
+				typeof tool.description === "string" ? tool.description : undefined,
+			schema: tool.parameters ?? tool.input_schema ?? tool.inputSchema,
+		};
+	});
+	return tools.length ? tools : null;
+}

@@ -194,6 +194,57 @@ describe("parseOtlpExport", () => {
 		});
 	});
 
+	test("adds tool definitions to the input", () => {
+		const weather = {
+			type: "function",
+			name: "getWeather",
+			parameters: { type: "object" },
+		};
+		const { spans } = parseOtlpExport(
+			exportRequest([
+				span({
+					traceId: TRACE,
+					spanId: "00f067aa0ba902b7",
+					name: "chat",
+					startMs: 0,
+					attributes: {
+						"gen_ai.input.messages": '[{"role":"user","content":"Hi"}]',
+						"gen_ai.tool.definitions": JSON.stringify([weather]),
+					},
+				}),
+				span({
+					traceId: TRACE,
+					spanId: "a3ce929d0e0e4736",
+					name: "ai.streamText.doStream",
+					startMs: 0,
+					attributes: {
+						"ai.prompt.messages": '[{"role":"user","content":"Hi"}]',
+						"ai.prompt.tools": [JSON.stringify(weather)],
+					},
+				}),
+				span({
+					traceId: TRACE,
+					spanId: "b7ad6b7169203331",
+					name: "llm",
+					startMs: 0,
+					attributes: {
+						"input.value": '{"query":"Hi"}',
+						"llm.tools.0.tool.json_schema": JSON.stringify(weather),
+					},
+				}),
+			]),
+		);
+		const messages = [{ role: "user", content: "Hi" }];
+		expect(spans[0]?.observation.input).toEqual({ messages, tools: [weather] });
+		expect(spans[1]?.observation.input).toEqual({ messages, tools: [weather] });
+		expect(spans[2]?.observation.input).toEqual({
+			query: "Hi",
+			tools: [weather],
+		});
+		for (const { observation } of spans)
+			expect(observation.metadata?.attributes).toBeUndefined();
+	});
+
 	test("rejects spans without ids and accepts base64 ids", () => {
 		const base64Trace = Buffer.from(TRACE, "hex").toString("base64");
 		const base64Span = Buffer.from("b7ad6b7169203331", "hex").toString(
