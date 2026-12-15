@@ -1,5 +1,7 @@
 import { type RawBuilder, sql } from "kysely";
 import type { Column, ColumnKind } from "./conditions.js";
+import { type Dialect, jsonNumber } from "./sql.js";
+import { CACHE_READ_KEYS, CACHE_WRITE_KEYS } from "./usage.js";
 
 const o = (column: string) => sql.ref(`observations.${column}`);
 const t = (column: string) => sql.ref(`traces.${column}`);
@@ -11,6 +13,19 @@ const seconds = (ms: RawBuilder<unknown>) => sql`(${ms} / 1000.0)`;
 const perSecond = (tokens: RawBuilder<unknown>) =>
 	sql`case when ${o("latencyMs")} > 0 then ${tokens} / (${o("latencyMs")} / 1000.0) end`;
 const isRoot = sql`case when ${o("parentObservationId")} is null then 1 else 0 end`;
+
+/** Tokens of usage keys, one alias group per usage type, summed. */
+const usageTokens =
+	(groups: readonly (readonly string[])[]) => (dialect: Dialect) =>
+		sql.join(
+			groups.map(
+				(keys) =>
+					sql`coalesce(${sql.join(
+						keys.map((key) => jsonNumber(dialect, o("usageDetails"), key)),
+					)}, 0)`,
+			),
+			sql` + `,
+		);
 
 /**
  * Filter columns of the observations view, as Langfuse names them. Trace
@@ -88,7 +103,7 @@ export type Dimension = {
 };
 
 export type Measure = {
-	expr: RawBuilder<unknown>;
+	expr: RawBuilder<unknown> | ((dialect: Dialect) => RawBuilder<unknown>);
 	/** `count` counts distinct values instead of rows. */
 	distinct?: boolean;
 };
@@ -136,6 +151,8 @@ export const VIEWS: Record<string, View> = {
 			inputTokens: { expr: o("inputTokens") },
 			outputTokens: { expr: o("outputTokens") },
 			totalTokens: { expr: o("totalTokens") },
+			cacheReadTokens: { expr: usageTokens([CACHE_READ_KEYS]) },
+			cacheWriteTokens: { expr: usageTokens(CACHE_WRITE_KEYS) },
 			outputTokensPerSecond: { expr: perSecond(o("outputTokens")) },
 			tokensPerSecond: { expr: perSecond(o("totalTokens")) },
 			inputCost: { expr: o("inputCost") },

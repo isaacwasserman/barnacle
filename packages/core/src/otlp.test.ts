@@ -106,6 +106,114 @@ describe("parseOtlpExport", () => {
 		expect(spans[0]?.trace.fallback).toEqual({});
 	});
 
+	test("splits cached tokens out of the input, for each SDK's cache attributes", () => {
+		const usageOf = (attributes: Record<string, number>) =>
+			parseOtlpExport(
+				exportRequest([
+					span({
+						traceId: TRACE,
+						spanId: "00f067aa0ba902b7",
+						name: "chat",
+						startMs: 0,
+						endMs: 10,
+						attributes,
+					}),
+				]),
+			).spans[0]?.observation.usageDetails;
+		const split = {
+			input: 100,
+			output: 10,
+			input_cache_read: 800,
+			input_cache_creation: 100,
+		};
+		expect(
+			usageOf({
+				"gen_ai.usage.input_tokens": 1000,
+				"gen_ai.usage.output_tokens": 10,
+				"gen_ai.usage.cache_read.input_tokens": 800,
+				"gen_ai.usage.cache_creation.input_tokens": 100,
+			}),
+		).toEqual(split);
+		expect(
+			usageOf({
+				"ai.usage.inputTokens": 1000,
+				"ai.usage.outputTokens": 10,
+				"ai.usage.inputTokenDetails.cacheReadTokens": 800,
+				"ai.usage.inputTokenDetails.cacheWriteTokens": 100,
+			}),
+		).toEqual(split);
+		expect(
+			usageOf({
+				"llm.token_count.prompt": 1000,
+				"llm.token_count.completion": 10,
+				"llm.token_count.prompt_details.cache_read": 800,
+				"llm.token_count.prompt_details.cache_write": 100,
+			}),
+		).toEqual(split);
+	});
+
+	test("reads Anthropic's cache-write TTL split from AI SDK provider metadata", () => {
+		const providerMetadata = JSON.stringify({
+			anthropic: {
+				usage: {
+					cache_creation: {
+						ephemeral_5m_input_tokens: 100,
+						ephemeral_1h_input_tokens: 200,
+					},
+				},
+			},
+		});
+		const { spans } = parseOtlpExport(
+			exportRequest([
+				span({
+					traceId: TRACE,
+					spanId: "00f067aa0ba902b7",
+					name: "chat",
+					startMs: 0,
+					endMs: 10,
+					attributes: {
+						"gen_ai.usage.input_tokens": 1000,
+						"gen_ai.usage.cache_creation.input_tokens": 300,
+						"ai.response.providerMetadata": providerMetadata,
+					},
+				}),
+			]),
+		);
+		const observation = spans[0]?.observation;
+		expect(observation?.usageDetails).toEqual({
+			input: 700,
+			input_cache_creation_5m: 100,
+			input_cache_creation_1h: 200,
+		});
+		expect(observation?.metadata?.attributes).toEqual({
+			"ai.response.providerMetadata": providerMetadata,
+		});
+	});
+
+	test("keeps Langfuse usage that already has cache keys", () => {
+		const { spans } = parseOtlpExport(
+			exportRequest([
+				span({
+					traceId: TRACE,
+					spanId: "00f067aa0ba902b7",
+					name: "chat",
+					startMs: 0,
+					endMs: 10,
+					attributes: {
+						"langfuse.observation.usage_details":
+							'{"input":100,"output":10,"cache_read_input_tokens":800}',
+						"gen_ai.usage.cache_read.input_tokens": 800,
+					},
+				}),
+			]),
+		);
+		expect(spans[0]?.observation.usageDetails).toEqual({
+			input: 100,
+			output: 10,
+			cache_read_input_tokens: 800,
+		});
+	});
+
 	test("gives agent spans no usage, so model-call usage is not counted twice", () => {
 		const { spans } = parseOtlpExport(
 			exportRequest([

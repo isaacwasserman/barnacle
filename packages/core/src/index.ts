@@ -6,6 +6,7 @@ import {
 } from "futonic";
 import { z } from "zod";
 import { type AliasInput, registerAlias } from "./aliases.js";
+import { backfillCacheUsage } from "./backfill.js";
 import { createBarnacleEndpoints } from "./endpoints/index.js";
 import {
 	type DrainOptions,
@@ -80,8 +81,9 @@ const configSchema = z.object({
 		.array(
 			z.object({
 				match: z.union([z.string(), z.instanceof(RegExp)]),
-				inputPerToken: z.number(),
-				outputPerToken: z.number(),
+				inputPerToken: z.number().optional(),
+				outputPerToken: z.number().optional(),
+				prices: z.record(z.string(), z.number()).optional(),
 			}),
 		)
 		.optional(),
@@ -112,6 +114,9 @@ export const barnacleServiceDefinition = defineService({
 		),
 		registerAlias: define((input: AliasInput, svc) =>
 			registerAlias(svc, input),
+		),
+		backfillCacheUsage: define(async (_: undefined, svc) =>
+			backfillCacheUsage(svc),
 		),
 		/** Deletes traces (and their observations) that started before `before`. */
 		deleteTracesBefore: define(async (input: { before: Date }, { db }) => {
@@ -211,6 +216,14 @@ export function createBarnacle<A extends AuthLike>(options: BarnacleArgs<A>) {
 		 */
 		registerAlias: (input: AliasInput) =>
 			service.serviceMethods.registerAlias(input),
+		/**
+		 * Splits cached input tokens out of observations stored before Barnacle
+		 * read cache usage, and calculates their cost again with `modelPrices`.
+		 * A cost that the SDK sent stays as it is. Safe to run more than once.
+		 * Returns the number of observations that changed.
+		 */
+		backfillCacheUsage: () =>
+			service.serviceMethods.backfillCacheUsage(undefined),
 		ingestion: {
 			/**
 			 * Writes buffered spans (`buffer` mode) or queued spans (`queue` mode)

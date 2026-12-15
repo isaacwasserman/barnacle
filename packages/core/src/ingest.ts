@@ -1,10 +1,5 @@
 import { sql } from "kysely";
-import type {
-	ObservationInput,
-	ParsedSpan,
-	TraceUpdate,
-	UsageDetails,
-} from "./otlp.js";
+import type { ObservationInput, ParsedSpan, TraceUpdate } from "./otlp.js";
 import {
 	type Dialect,
 	readJson,
@@ -19,82 +14,7 @@ import type {
 	SvcCtx,
 	TraceRow,
 } from "./types.js";
-
-type Tokens = {
-	inputTokens: number;
-	outputTokens: number;
-	totalTokens: number;
-};
-
-function pick(usage: UsageDetails, ...keys: string[]): number | undefined {
-	for (const key of keys) if (usage[key] !== undefined) return usage[key];
-	return undefined;
-}
-
-export function tokensOf(usage: UsageDetails | null): Tokens {
-	if (!usage) return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-	const input =
-		pick(usage, "input", "prompt_tokens", "promptTokens", "input_tokens") ?? 0;
-	const output =
-		pick(
-			usage,
-			"output",
-			"completion_tokens",
-			"completionTokens",
-			"output_tokens",
-		) ?? 0;
-	const total =
-		pick(usage, "total", "total_tokens", "totalTokens") ?? input + output;
-	return {
-		inputTokens: Math.round(input),
-		outputTokens: Math.round(output),
-		totalTokens: Math.round(total),
-	};
-}
-
-/** The first configured price whose `match` fits the model. */
-export function findPrice(
-	prices: ModelPrice[] | undefined,
-	model: string,
-): ModelPrice | undefined {
-	return prices?.find((p) =>
-		typeof p.match === "string" ? p.match === model : p.match.test(model),
-	);
-}
-
-/** The SDK's cost when it sent one, else a cost from the configured prices. */
-export function costOf(
-	observation: ObservationInput,
-	tokens: Tokens,
-	prices: ModelPrice[] | undefined,
-): { details: UsageDetails | null; total: number | null } {
-	const sent = observation.costDetails;
-	if (sent) {
-		const total =
-			sent.total ?? Object.entries(sent).reduce((sum, [, v]) => sum + v, 0);
-		return { details: sent, total };
-	}
-	if (!observation.model || !prices?.length || !tokens.totalTokens) {
-		return { details: null, total: null };
-	}
-	const model = observation.model;
-	const price = findPrice(prices, model);
-	if (!price) return { details: null, total: null };
-	const round = (n: number) => Number(n.toFixed(12));
-	const input = round(tokens.inputTokens * price.inputPerToken);
-	const output = round(tokens.outputTokens * price.outputPerToken);
-	const total = round(input + output);
-	return { details: { input, output, total }, total };
-}
-
-/** The sum of the cost keys that start with `prefix`, as Langfuse sums them. */
-function costPart(details: UsageDetails | null, prefix: string): number | null {
-	if (!details) return null;
-	const parts = Object.entries(details).filter(([key]) =>
-		key.startsWith(prefix),
-	);
-	return parts.length ? parts.reduce((sum, [, value]) => sum + value, 0) : null;
-}
+import { costOf, costPart, tokensOf } from "./usage.js";
 
 function toObservationRow(
 	observation: ObservationInput,
@@ -102,7 +22,12 @@ function toObservationRow(
 	now: string,
 ): ObservationRow {
 	const tokens = tokensOf(observation.usageDetails);
-	const cost = costOf(observation, tokens, prices);
+	const cost = costOf(
+		observation.model,
+		observation.costDetails,
+		observation.usageDetails,
+		prices,
+	);
 	const latencyMs = observation.endTime
 		? Math.max(
 				0,

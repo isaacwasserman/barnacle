@@ -5,7 +5,6 @@ import {
 	compileConditions,
 	parseConditions,
 } from "./conditions.js";
-import { findPrice } from "./ingest.js";
 import {
 	type Dialect,
 	parseCost,
@@ -13,7 +12,8 @@ import {
 	readJsonRecord,
 	readStringArray,
 } from "./sql.js";
-import type { BarnacleConfig, Db } from "./types.js";
+import type { BarnacleConfig, Db, ModelPrice } from "./types.js";
+import { findPrice, priceOf } from "./usage.js";
 import { OBSERVATION_COLUMNS } from "./views.js";
 
 /** The project id that the read API reports. A Barnacle instance is one project. */
@@ -193,6 +193,14 @@ type Row = Awaited<
 	ReturnType<ReturnType<typeof selectRows>["execute"]>
 >[number];
 
+function priceText(
+	price: ModelPrice | undefined,
+	type: "input" | "output",
+): string | null {
+	const perToken = price && priceOf(price, type);
+	return perToken === undefined ? null : String(perToken);
+}
+
 function toV2(
 	dialect: Dialect,
 	config: BarnacleConfig,
@@ -205,8 +213,8 @@ function toV2(
 		: undefined;
 	const out: Record<string, unknown> = {
 		modelId: null,
-		inputPrice: price ? String(price.inputPerToken) : null,
-		outputPrice: price ? String(price.outputPerToken) : null,
+		inputPrice: priceText(price, "input"),
+		outputPrice: priceText(price, "output"),
 		totalPrice: null,
 	};
 	if (groups.has("core"))
