@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { EnvironmentSelect, rangeStart } from "./components/controls.js";
 import { Glyph, Logo } from "./components/glyph.js";
+import { Menu } from "./components/menu.js";
 import {
 	ClientContext,
 	createPortalClient,
@@ -14,6 +15,7 @@ import { type PortalTheme, usePortalTheme } from "./lib/theme.js";
 import { cn } from "./lib/utils.js";
 import { Button } from "./ui/button.js";
 import { ErrorState } from "./ui/feedback.js";
+import { ConnectView } from "./views/connect.js";
 import { OverviewView } from "./views/overview.js";
 import { SessionDetailView } from "./views/session-detail.js";
 import { SessionsView } from "./views/sessions.js";
@@ -71,9 +73,10 @@ const SECTIONS = [
 	{ id: "users", label: "Users" },
 ] as const;
 
-function View() {
+function View({ mcpUrl }: { mcpUrl: string | undefined }) {
 	const { route } = useNav();
 	const [section, id] = route.path;
+	if (section === "connect" && mcpUrl) return <ConnectView url={mcpUrl} />;
 	if (section === "traces" && id) return <TraceDetailView id={id} />;
 	if (section === "traces") return <TracesView />;
 	if (section === "sessions" && id) return <SessionDetailView id={id} />;
@@ -116,6 +119,17 @@ export function ObservabilityPortal({
 			}).then((rows) => rows.map((row) => String(row.environment)).sort()),
 		baseUrl,
 	);
+	const mcpUrl = useAsync(
+		() =>
+			fetch(
+				`${baseUrl.replace(/\/$/, "")}/.well-known/oauth-protected-resource`,
+			).then(async (res) =>
+				res.ok
+					? ((await res.json()) as { resource: string }).resource
+					: undefined,
+			),
+		baseUrl,
+	).data;
 
 	const range = route.params.get("range") ?? "7d";
 	const env = route.params.get("env") ?? "";
@@ -213,6 +227,17 @@ export function ObservabilityPortal({
 									<Glyph name={theme === "dark" ? "sun" : "moon"} />
 								</Button>
 							)}
+							{mcpUrl ? (
+								<Menu
+									label="More"
+									items={[
+										{
+											label: "Connect MCP",
+											onSelect: () => nav.go(["connect"]),
+										},
+									]}
+								/>
+							) : null}
 						</div>
 					</header>
 					{status === 401 || status === 403 ? (
@@ -233,7 +258,7 @@ export function ObservabilityPortal({
 							onRetry={environments.reload}
 						/>
 					) : (
-						<View />
+						<View mcpUrl={mcpUrl} />
 					)}
 				</div>
 			</NavContext.Provider>
