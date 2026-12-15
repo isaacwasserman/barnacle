@@ -89,6 +89,11 @@ const responses: Record<string, unknown> = {
 		observations: [
 			observation("a1", null, "agent-run", "AGENT"),
 			observation("g1", "a1", "llm-call", "GENERATION"),
+			{
+				...observation("t1", "a1", "run-query", "TOOL"),
+				level: "ERROR",
+				statusMessage: "query rejected",
+			},
 		],
 		aliases: [],
 	},
@@ -175,6 +180,7 @@ test("renders the trace list and opens a trace", async () => {
 	);
 	expect(items.some((t) => t?.includes("agent-run"))).toBe(true);
 	expect(items.some((t) => t?.includes("llm-call"))).toBe(true);
+	expect(container.textContent).toContain("query rejected");
 
 	const generation = [...container.querySelectorAll("[data-observation]")].find(
 		(el) => el.textContent?.includes("llm-call"),
