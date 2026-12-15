@@ -266,7 +266,9 @@ export function Figure({
 					))}
 				</div>
 			) : (
-				<span className={cn(FIGURE_SIZE[size], tone)}>{value}</span>
+				<span className={cn(FIGURE_SIZE[size], "wrap-anywhere", tone)}>
+					{value}
+				</span>
 			)}
 			{hint ? <span className="text-[13px] text-ink-soft">{hint}</span> : null}
 		</div>
