@@ -79,6 +79,7 @@ const GLYPHS = {
 		".aa.aa.",
 	],
 	lock: [".aaa.", "a...a", "a...a", "aaaaa", "aabaa", "aabaa", "aaaaa"],
+	kebab: ["aa", "aa", "..", "aa", "aa", "..", "aa", "aa"],
 } as const;
 
 export type GlyphName = keyof typeof GLYPHS;

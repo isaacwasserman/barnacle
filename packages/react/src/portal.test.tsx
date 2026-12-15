@@ -260,3 +260,41 @@ test("shows an alias with its target, metadata on hover, and its URL on click", 
 	expect(window.location.hash).toBe(hash);
 	await act(async () => root.unmount());
 });
+
+test("the menu opens the MCP connection view only when the MCP server is on", async () => {
+	const metadataPath = "/api/obs/.well-known/oauth-protected-resource";
+	const mcpUrl = "http://localhost/api/obs/mcp";
+	window.location.hash = "#/overview";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	const menuButton = () =>
+		container.querySelector<HTMLButtonElement>('button[aria-label="More"]');
+
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	expect(menuButton()).toBeNull();
+	await act(async () => root.unmount());
+
+	responses[metadataPath] = { resource: mcpUrl };
+	const second = createRoot(container);
+	await act(async () =>
+		second.render(<ObservabilityPortal baseUrl="/api/obs/" />),
+	);
+	await settle();
+	await act(async () => menuButton()?.click());
+	const item = container.querySelector<HTMLButtonElement>('[role="menuitem"]');
+	expect(item?.textContent).toBe("Connect MCP");
+	await act(async () => item?.click());
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(window.location.hash).toBe("#/connect");
+	expect(container.querySelector('[role="menu"]')).toBeNull();
+	expect(container.textContent).toContain(mcpUrl);
+	await act(async () => second.unmount());
+	delete responses[metadataPath];
+});
