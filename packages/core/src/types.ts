@@ -104,8 +104,16 @@ export interface ApiKeyPair {
  */
 export interface ModelPrice {
 	match: string | RegExp;
-	inputPerToken: number;
-	outputPerToken: number;
+	/** Price of an uncached input token. Same as `prices.input`. */
+	inputPerToken?: number;
+	/** Same as `prices.output`. */
+	outputPerToken?: number;
+	/**
+	 * Price per usage type, keyed as in Langfuse model prices: `input`,
+	 * `output`, `input_cache_read`, `input_cache_creation`, or any other usage
+	 * key that the SDK sends. Usage types without a price get no cost.
+	 */
+	prices?: Record<string, number>;
 }
 
 export type BarnacleConfig<A extends AuthLike = AuthLike> = {

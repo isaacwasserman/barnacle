@@ -77,70 +77,84 @@ async function loadOverview(
 			...query,
 			filters: [...scopeFilters, ...(query.filters ?? [])],
 		});
-	const [[totals], [errors], daily, dailyErrors, names, nameErrors, models] =
-		await Promise.all([
-			traces({
-				metrics: [
-					count,
-					sum("observationCount"),
-					sum("inputTokens"),
-					sum("outputTokens"),
-					sum("totalTokens"),
-					sum("totalCost"),
-					{ measure: "uniqueUsers", aggregation: "count" },
-					{ measure: "uniqueSessions", aggregation: "count" },
-					{ measure: "latency", aggregation: "p50" },
-					{ measure: "latency", aggregation: "p95" },
-				],
-			}),
-			traces({ metrics: [count], filters: [ERRORS] }),
-			traces({
-				metrics: [count, sum("totalCost")],
-				timeDimension: { granularity: "day" },
-				config: { row_limit: 1000 },
-			}),
-			traces({
-				metrics: [count],
-				filters: [ERRORS],
-				timeDimension: { granularity: "day" },
-				config: { row_limit: 1000 },
-			}),
-			traces({
-				dimensions: [{ field: "name" }],
-				metrics: [
-					count,
-					{ measure: "latency", aggregation: "avg" },
-					sum("totalCost"),
-				],
-				config: { row_limit: 20 },
-			}),
-			traces({
-				dimensions: [{ field: "name" }],
-				metrics: [count],
-				filters: [ERRORS],
-				config: { row_limit: 1000 },
-			}),
-			queryMetrics(client, {
-				view: "observations",
-				...range,
-				dimensions: [{ field: "providedModelName" }],
-				metrics: [
-					count,
-					sum("inputTokens"),
-					sum("outputTokens"),
-					sum("totalCost"),
-				],
-				filters: [
-					...scopeFilters,
-					{
-						type: "null",
-						column: "providedModelName",
-						operator: "is not null",
-					},
-				],
-				config: { row_limit: 20 },
-			}),
-		]);
+	const [
+		[totals],
+		[errors],
+		[cached],
+		daily,
+		dailyErrors,
+		names,
+		nameErrors,
+		models,
+	] = await Promise.all([
+		traces({
+			metrics: [
+				count,
+				sum("observationCount"),
+				sum("inputTokens"),
+				sum("outputTokens"),
+				sum("totalTokens"),
+				sum("totalCost"),
+				{ measure: "uniqueUsers", aggregation: "count" },
+				{ measure: "uniqueSessions", aggregation: "count" },
+				{ measure: "latency", aggregation: "p50" },
+				{ measure: "latency", aggregation: "p95" },
+			],
+		}),
+		traces({ metrics: [count], filters: [ERRORS] }),
+		queryMetrics(client, {
+			view: "observations",
+			...range,
+			metrics: [sum("cacheReadTokens")],
+			filters: scopeFilters,
+		}),
+		traces({
+			metrics: [count, sum("totalCost")],
+			timeDimension: { granularity: "day" },
+			config: { row_limit: 1000 },
+		}),
+		traces({
+			metrics: [count],
+			filters: [ERRORS],
+			timeDimension: { granularity: "day" },
+			config: { row_limit: 1000 },
+		}),
+		traces({
+			dimensions: [{ field: "name" }],
+			metrics: [
+				count,
+				{ measure: "latency", aggregation: "avg" },
+				sum("totalCost"),
+			],
+			config: { row_limit: 20 },
+		}),
+		traces({
+			dimensions: [{ field: "name" }],
+			metrics: [count],
+			filters: [ERRORS],
+			config: { row_limit: 1000 },
+		}),
+		queryMetrics(client, {
+			view: "observations",
+			...range,
+			dimensions: [{ field: "providedModelName" }],
+			metrics: [
+				count,
+				sum("inputTokens"),
+				sum("outputTokens"),
+				sum("totalCost"),
+			],
+			filters: [
+				...scopeFilters,
+				{
+					type: "null",
+					column: "providedModelName",
+					operator: "is not null",
+				},
+			],
+			config: { row_limit: 20 },
+		}),
+	]);
 	const t = totals as MetricsRow;
 	const day = (row: MetricsRow) => String(row.time_dimension).slice(0, 10);
 	const errorsByDay = new Map(
@@ -157,6 +171,7 @@ async function loadOverview(
 			users: n(t.count_uniqueUsers),
 			sessions: n(t.count_uniqueSessions),
 			inputTokens: n(t.sum_inputTokens),
+			cachedTokens: n(cached?.sum_cacheReadTokens),
 			outputTokens: n(t.sum_outputTokens),
 			totalTokens: n(t.sum_totalTokens),
 			totalCost: n(t.sum_totalCost),
@@ -305,7 +320,7 @@ function OverviewContent() {
 				<Figure
 					label="Tokens"
 					value={formatNumber(totals.totalTokens, true)}
-					hint={`${formatNumber(totals.inputTokens, true)} in, ${formatNumber(totals.outputTokens, true)} out`}
+					hint={`${formatNumber(totals.inputTokens, true)} in${totals.cachedTokens ? ` (${formatNumber(totals.cachedTokens, true)} cached)` : ""}, ${formatNumber(totals.outputTokens, true)} out`}
 				/>
 				<Figure
 					label="Duration"

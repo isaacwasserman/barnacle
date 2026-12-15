@@ -4,6 +4,7 @@ import {
 	OBSERVATION_TYPES,
 	type ObservationType,
 } from "./types.js";
+import { type CacheCounts, type UsageDetails, splitCache } from "./usage.js";
 
 /** OTLP/JSON `AnyValue`. 64-bit integers can come as strings. */
 export type OtlpAnyValue = {
@@ -38,8 +39,6 @@ export type OtlpExportRequest = {
 		}[];
 	}[];
 };
-
-export type UsageDetails = Record<string, number>;
 
 /** One observation, ready to store. */
 export type ObservationInput = {
@@ -225,6 +224,11 @@ class Attributes {
 		return undefined;
 	}
 
+	/** A value that stays in the observation's metadata. */
+	peek(key: string): unknown {
+		return this.#values.get(key);
+	}
+
 	/** Collects `prefix.<rest>` keys into an object keyed by `<rest>`. */
 	withPrefix(prefix: string): Record<string, unknown> | undefined {
 		const out: Record<string, unknown> = {};
@@ -303,9 +307,56 @@ function resolveType(
 	return hasModel || hasUsage ? "GENERATION" : "SPAN";
 }
 
+/** Span attributes that count cached input tokens, by SDK. */
+const CACHE_READ_ATTRIBUTES = [
+	"gen_ai.usage.cache_read.input_tokens",
+	"gen_ai.usage.cache_read_input_tokens",
+	"ai.usage.inputTokenDetails.cacheReadTokens",
+	"ai.usage.cachedInputTokens",
+	"llm.token_count.prompt_details.cache_read",
+];
+const CACHE_WRITE_ATTRIBUTES = [
+	"gen_ai.usage.cache_creation.input_tokens",
+	"gen_ai.usage.cache_creation_input_tokens",
+	"ai.usage.inputTokenDetails.cacheWriteTokens",
+	"llm.token_count.prompt_details.cache_write",
+];
+
+/**
+ * The cache counts of a span. `get` returns the first attribute of `keys` that
+ * is set. Anthropic's TTL split comes from the AI SDK's provider metadata.
+ */
+export function cacheCounts(
+	get: (...keys: string[]) => unknown,
+	providerMetadata: unknown,
+): CacheCounts {
+	const anthropic = asRecord(asRecord(providerMetadata)?.anthropic);
+	const ttl = asRecord(asRecord(anthropic?.usage)?.cache_creation);
+	return {
+		read: asNumber(get(...CACHE_READ_ATTRIBUTES)),
+		write: asNumber(get(...CACHE_WRITE_ATTRIBUTES)),
+		write5m: asNumber(ttl?.ephemeral_5m_input_tokens),
+		write1h: asNumber(ttl?.ephemeral_1h_input_tokens),
+	};
+}
+
+export const PROVIDER_METADATA_ATTRIBUTE = "ai.response.providerMetadata";
+
 function resolveUsage(attrs: Attributes): UsageDetails | undefined {
-	const explicit = toUsage(attrs.get("langfuse.observation.usage_details"));
-	if (explicit) return explicit;
+	const usage =
+		toUsage(attrs.get("langfuse.observation.usage_details")) ??
+		instrumentationUsage(attrs);
+	if (!usage) return undefined;
+	return splitCache(
+		usage,
+		cacheCounts(
+			(...keys) => attrs.get(...keys),
+			attrs.peek(PROVIDER_METADATA_ATTRIBUTE),
+		),
+	);
+}
+
+function instrumentationUsage(attrs: Attributes): UsageDetails | undefined {
 	const usage: UsageDetails = {};
 	const input = asNumber(
 		attrs.get(

@@ -77,7 +77,7 @@ export const barnacle = createBarnacle({
     // Optional. All signed-in users can read the data when you omit it.
     // Gets the user and session that auth.api.getSession returns, typed from your auth instance.
     canAccess: (user) => user.emailVerified && user.email.endsWith("@acme.com"),
-    // Optional. Used only when the SDK sends no cost for a generation.
+    // Optional. Used only when the SDK sends no cost for a generation. See "Cached tokens" below.
     modelPrices: [{ match: /^claude-sonnet-5-5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
     // Optional. Limits maximum size of an ingest payload after decompression.
     maxIngestionBytes: 10 * 1024 * 1024,
@@ -192,6 +192,8 @@ sdk.start();
 
 registerTelemetry(new OpenTelemetry());
 ```
+
+Tip: use `new OpenTelemetry({ providerMetadata: true })` to keep the provider's raw usage in each span, for example Anthropic's 5-minute and 1-hour cache-write counts. The AI SDK leaves it out by default.
 
 #### From a different server (Langfuse compatible)
 
@@ -363,6 +365,21 @@ Call the service method from a scheduled job:
 ```ts
 await barnacle.serviceMethods.deleteTracesBefore({ before: new Date(Date.now() - 30 * 86_400_000) });
 ```
+
+## Cached tokens
+
+Barnacle reads cache reads and writes from the OTel GenAI, AI SDK, and OpenInference attributes, and stores them as the usage types `input_cache_read` and `input_cache_creation`. Anthropic's cache writes with a 5-minute or 1-hour TTL become `input_cache_creation_5m` and `input_cache_creation_1h` (AI SDK spans need `providerMetadata: true`, see [Send traces](#6-send-traces)). `input` then holds only the uncached input tokens. `inputTokens` still counts all input tokens. The metrics measures `cacheReadTokens` and `cacheWriteTokens` of the `observations` view add them up.
+
+To price them, give `prices` per usage type. Keys are the same as in Langfuse model prices. A TTL type without a price uses the `input_cache_creation` price, and a cache type without a price uses the input price.
+
+```ts
+modelPrices: [{
+  match: /^claude-sonnet-5-5/,
+  prices: { input: 3e-6, output: 1.5e-5, input_cache_read: 3e-7, input_cache_creation: 3.75e-6, input_cache_creation_1h: 6e-6 },
+}],
+```
+
+Observations stored before this change kept the cache attributes in their metadata. Run `await barnacle.backfillCacheUsage()` once to split and price them. A cost that the SDK sent stays as it is.
 
 ## Notes
 

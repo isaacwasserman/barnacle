@@ -484,6 +484,48 @@ describe("read API", () => {
 		expect(next.body.meta.cursor).toBeUndefined();
 	});
 
+	test("v2 metrics: cached tokens from the usage of each observation", async () => {
+		const { handler } = createTestService();
+		await ingest(
+			handler,
+			exportRequest([
+				span({
+					traceId: T1,
+					spanId: "1000000000000001",
+					name: "chat",
+					startMs: 0,
+					endMs: 10,
+					attributes: {
+						"gen_ai.usage.input_tokens": 1000,
+						"gen_ai.usage.cache_read.input_tokens": 800,
+						"gen_ai.usage.cache_creation.input_tokens": 100,
+					},
+				}),
+				span({
+					traceId: T1,
+					spanId: "1000000000000002",
+					name: "chat",
+					startMs: 0,
+					endMs: 10,
+					attributes: {
+						"langfuse.observation.usage_details":
+							'{"input":5,"cache_read_input_tokens":20,"input_cache_creation_1h":3}',
+					},
+				}),
+			]),
+		);
+		const { body } = await metrics(handler, {
+			view: "observations",
+			metrics: [
+				{ measure: "cacheReadTokens", aggregation: "sum" },
+				{ measure: "cacheWriteTokens", aggregation: "sum" },
+			],
+		});
+		expect(body.data).toEqual([
+			{ sum_cacheReadTokens: 820, sum_cacheWriteTokens: 103 },
+		]);
+	});
+
 	test("v2 metrics: aggregations, dimensions, and time buckets", async () => {
 		const { handler } = await seeded();
 		const totals = await metrics(handler, {
@@ -675,6 +717,90 @@ test("deleteTracesBefore removes old traces and their observations", async () =>
 	expect(result.deletedTraces).toBe(2);
 	const { body } = await read(handler, "/api/public/v2/traces");
 	expect(body.data.map((t: any) => t.id)).toEqual([T3]);
+});
+
+test("backfillCacheUsage splits and prices cached tokens of stored observations", async () => {
+	const { service, inner } = createTestService({
+		modelPrices: [
+			{
+				match: /^claude-sonnet/,
+				prices: {
+					input: 3e-6,
+					output: 1.5e-5,
+					input_cache_read: 3e-7,
+					input_cache_creation: 3.75e-6,
+				},
+			},
+		],
+	});
+	const generation = (spanId: string, cost?: string) =>
+		span({
+			traceId: T1,
+			spanId,
+			name: "chat",
+			startMs: 0,
+			endMs: 10,
+			attributes: {
+				"gen_ai.request.model": "claude-sonnet-5-5",
+				"gen_ai.usage.input_tokens": 1000,
+				"gen_ai.usage.output_tokens": 10,
+				...(cost ? { "langfuse.observation.cost_details": cost } : {}),
+			},
+		});
+	await ingest(
+		service.createHandler({ basePath: MOUNT }),
+		exportRequest([
+			generation("1000000000000001"),
+			generation("1000000000000002", '{"total":0.5}'),
+		]),
+	);
+	// Rows stored before Barnacle read cache attributes kept them in metadata.
+	inner.prepare("update barnacle_observations set metadata = ?").run(
+		JSON.stringify({
+			attributes: {
+				"gen_ai.usage.cache_read.input_tokens": 800,
+				"gen_ai.usage.cache_creation.input_tokens": 100,
+			},
+		}),
+	);
+	const traceCost = () =>
+		(
+			inner
+				.prepare("select total_cost from barnacle_traces where id = ?")
+				.get(T1) as { total_cost: number }
+		).total_cost;
+	expect(traceCost()).toBeCloseTo(0.00315 + 0.5, 10);
+
+	expect(await service.backfillCacheUsage()).toBe(2);
+	const rows = inner
+		.prepare(
+			"select id, usage_details, total_cost, input_tokens from barnacle_observations order by id",
+		)
+		.all() as {
+		usage_details: string;
+		total_cost: number;
+		input_tokens: number;
+	}[];
+	expect(rows.map((row) => JSON.parse(row.usage_details))).toEqual([
+		{
+			input: 100,
+			output: 10,
+			input_cache_read: 800,
+			input_cache_creation: 100,
+		},
+		{
+			input: 100,
+			output: 10,
+			input_cache_read: 800,
+			input_cache_creation: 100,
+		},
+	]);
+	expect(rows.map((row) => row.input_tokens)).toEqual([1000, 1000]);
+	expect(rows[0]?.total_cost).toBeCloseTo(0.001065, 10);
+	expect(rows[1]?.total_cost).toBe(0.5);
+	expect(traceCost()).toBeCloseTo(0.001065 + 0.5, 10);
+
+	expect(await service.backfillCacheUsage()).toBe(0);
 });
 
 test("the SQLite migration matches the schema", () => {

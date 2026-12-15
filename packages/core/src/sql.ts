@@ -75,6 +75,21 @@ export function jsonValue(
 	}
 }
 
+/** A JSON object's number at `key`, or null. */
+export function jsonNumber(
+	dialect: Dialect,
+	expr: Expression<unknown> | RawBuilder<unknown>,
+	key: string,
+): RawBuilder<number> {
+	const type =
+		dialect === "pg"
+			? "double precision"
+			: dialect === "mysql"
+				? "double"
+				: "real";
+	return sql<number>`cast(${jsonValue(dialect, expr, key)} as ${sql.raw(type)})`;
+}
+
 /** The Monday (UTC) of the week of an ISO timestamp, as `YYYY-MM-DD`. */
 export function weekStart(
 	dialect: Dialect,

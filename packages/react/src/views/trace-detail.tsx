@@ -407,6 +407,18 @@ function TimingBar({ observation: o }: { observation: Observation }) {
 	);
 }
 
+/** Usage keys of cache reads, as Langfuse SDKs and Barnacle ingestion name them. */
+const CACHE_READ_KEYS = [
+	"input_cache_read",
+	"cache_read_input_tokens",
+	"input_cached_tokens",
+];
+
+function cachedTokens(usage: Observation["usageDetails"]): number {
+	const key = CACHE_READ_KEYS.find((k) => usage?.[k] !== undefined);
+	return key ? (usage?.[key] ?? 0) : 0;
+}
+
 function ObservationPanel({ observation: o }: { observation: Observation }) {
 	const params = o.modelParameters
 		? Object.entries(o.modelParameters)
@@ -416,8 +428,9 @@ function ObservationPanel({ observation: o }: { observation: Observation }) {
 				)
 				.join(", ")
 		: null;
+	const cached = cachedTokens(o.usageDetails);
 	const tokens = o.totalTokens
-		? `${formatNumber(o.inputTokens)} in, ${formatNumber(o.outputTokens)} out`
+		? `${formatNumber(o.inputTokens)} in${cached ? ` (${formatNumber(cached)} cached)` : ""}, ${formatNumber(o.outputTokens)} out`
 		: null;
 	return (
 		<div className="flex flex-col">

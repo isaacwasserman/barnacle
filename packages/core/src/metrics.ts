@@ -3,7 +3,7 @@ import { z } from "zod";
 import { bad, compileConditions, conditionSchema } from "./conditions.js";
 import { type Dialect, weekStart } from "./sql.js";
 import type { Db } from "./types.js";
-import { type Dimension, VIEWS, type View } from "./views.js";
+import { type Dimension, type Measure, VIEWS, type View } from "./views.js";
 
 const SQL_AGGREGATIONS = ["sum", "avg", "count", "max", "min"] as const;
 const PERCENTILES = { p50: 0.5, p75: 0.75, p90: 0.9, p95: 0.95, p99: 0.99 };
@@ -266,6 +266,11 @@ const list = (items: RawBuilder<unknown>[]) => sql.join(items);
  * `max`, empty time buckets with a generated series. The process only formats
  * the result rows.
  */
+function measureSql(measure: Measure | undefined, dialect: Dialect) {
+	const expr = measure?.expr;
+	return typeof expr === "function" ? expr(dialect) : expr;
+}
+
 export async function runMetricsQuery(
 	db: Db,
 	dialect: Dialect,
@@ -335,7 +340,7 @@ export async function runMetricsQuery(
 		...groupExprs.map((e, i) => sql`${e} as ${id(`g${i}`)}`),
 		...[...measureColumns].map(
 			([measure, column]) =>
-				sql`${view.measures[measure]?.expr} as ${id(column)}`,
+				sql`${measureSql(view.measures[measure], dialect)} as ${id(column)}`,
 		),
 	])} from ${fromClause(dialect, view, unnested[0])} where ${where})`;
 
