@@ -10,7 +10,6 @@ const pool = new pg.Pool({
 const barnacle = createBarnacle({
 	database: { connection: pool, provider: "pg" },
 	config: {
-		auth: { api: { getSession: async () => null } },
 		apiKey: { publicKey: "pk-bench", secretKey: "sk-bench" },
 		ingestion: { mode: "queue" },
 	},

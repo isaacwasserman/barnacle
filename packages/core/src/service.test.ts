@@ -1,13 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { TableDefinition } from "futonic";
+import { OAUTH_TABLES } from "futonic/oauth";
 import {
 	MAX_ALIASES_PER_DETAIL,
 	MAX_TARGET_LENGTH,
 	aliasCandidates,
 } from "./aliases.js";
 import { barnacleSchema } from "./schema.js";
+
+/** The schema's tables and the OAuth tables that futonic adds. */
+const ALL_TABLES: Record<string, TableDefinition> = {
+	...barnacleSchema.tables,
+	...OAUTH_TABLES,
+};
 import {
+	BASE_URL,
 	KEYS,
+	MCP_SECRET,
 	MOUNT,
 	SQLITE_DDL,
 	basicAuth,
@@ -321,33 +331,36 @@ describe("read API", () => {
 		expect(wrong.status).toBe(401);
 	});
 
-	test("canAccess gets the full session user and the session", async () => {
+	test("canAccess gets the identity from the identity provider", async () => {
 		const calls: unknown[] = [];
 		const { handler } = createTestService({
-			canAccess: (user, context) => {
-				calls.push({ user, context });
-				return user.emailVerified && user.role !== "banned";
+			canAccess: (identity) => {
+				calls.push(identity);
+				return identity.claims.emailVerified === true;
 			},
 		});
 		const path = "/api/public/v2/traces";
 		expect((await read(handler, path, "unverified-bob")).status).toBe(403);
 		expect((await read(handler, path, "alice")).status).toBe(200);
 		expect(calls[1]).toEqual({
-			user: {
-				id: "alice",
-				email: "alice@example.com",
-				name: "alice",
-				emailVerified: true,
-				role: "admin",
-			},
-			context: {
-				session: {
-					id: "session-alice",
-					userId: "alice",
-					expiresAt: new Date("2099-01-01T00:00:00.000Z"),
-				},
-			},
+			subject: "alice",
+			email: "alice@example.com",
+			name: "alice",
+			claims: { emailVerified: true, role: "admin" },
 		});
+	});
+
+	test("/signin sends the browser to the host's sign-in page", async () => {
+		const { handler } = createTestService();
+		const res = await handler.handle(
+			new Request(
+				`http://localhost${MOUNT}/signin?returnTo=${encodeURIComponent("/portal")}`,
+			),
+		);
+		expect(res.status).toBe(302);
+		expect(res.headers.get("location")).toBe(
+			`http://localhost/login?returnTo=${encodeURIComponent("http://localhost/portal")}`,
+		);
 	});
 
 	test("projects", async () => {
@@ -834,7 +847,7 @@ test("backfillCacheUsage splits and prices cached tokens of stored observations"
 test("the SQLite migration matches the schema", () => {
 	const snake = (s: string) =>
 		s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-	for (const table of Object.values(barnacleSchema.tables)) {
+	for (const table of Object.values(ALL_TABLES)) {
 		const block =
 			SQLITE_DDL.split(
 				`CREATE TABLE IF NOT EXISTS barnacle_${table.name} (`,
@@ -855,7 +868,7 @@ test("the SQL migrations have the schema's indexes", () => {
 		"utf8",
 	);
 	for (const ddl of [SQLITE_DDL, postgres]) {
-		const declared = Object.values(barnacleSchema.tables).flatMap((table) =>
+		const declared = Object.values(ALL_TABLES).flatMap((table) =>
 			(table.indexes ?? []).map(
 				({
 					columns,
@@ -1001,34 +1014,130 @@ describe("aliases", () => {
 });
 
 describe("MCP", () => {
-	const RESOURCE = `http://localhost${MOUNT}/mcp`;
-	const METADATA = `http://localhost${MOUNT}/.well-known/oauth-protected-resource`;
-	const MCP_CONFIG = {
-		authorizationServers: ["https://auth.example.com"],
-		scopes: ["barnacle:read"],
-		async verifyToken(token: string, { resource }: { resource: string }) {
-			if (resource !== RESOURCE || !token.startsWith("token-")) return null;
-			const id = token.slice("token-".length);
-			if (id === "throws") throw new Error("verifier failed");
-			return {
-				id,
-				email: `${id}@example.com`,
-				name: id,
-				emailVerified: true,
-				role: "member",
-			};
-		},
-	};
+	const RESOURCE = `${BASE_URL}/mcp`;
+	const METADATA = `${BASE_URL}/.well-known/oauth-protected-resource/mcp`;
+	const REDIRECT = "http://127.0.0.1:7777/callback";
 
-	function withMcp(config: Parameters<typeof seeded>[0] = {}) {
-		return seeded({ mcp: MCP_CONFIG, ...config });
+	type App = Awaited<ReturnType<typeof seeded>>;
+
+	/** Follows redirects inside Barnacle like a browser signed in as `user`. */
+	async function browse(
+		{ handler }: App,
+		user: string,
+		jar: Map<string, string>,
+		url: string,
+		init: RequestInit = {},
+	) {
+		let current = url;
+		let request = init;
+		for (let hops = 0; hops < 10; hops++) {
+			if (!current.startsWith(BASE_URL))
+				return { url: current, response: null };
+			const headers = new Headers(request.headers);
+			headers.set("x-test-user", user);
+			headers.set("cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+			const response = await handler.handle(
+				new Request(current, { ...request, headers }),
+			);
+			for (const cookie of response.headers.getSetCookie()) {
+				const [pair = ""] = cookie.split(";");
+				const index = pair.indexOf("=");
+				jar.set(pair.slice(0, index), pair.slice(index + 1));
+			}
+			const location = response.headers.get("location");
+			if (!location) return { url: current, response };
+			current = new URL(location, current).href;
+			request = {};
+		}
+		throw new Error("too many redirects");
+	}
+
+	async function token(app: App, params: Record<string, string>) {
+		const res = await app.handler.handle(
+			new Request(`${BASE_URL}/oauth/token`, {
+				method: "POST",
+				headers: { "content-type": "application/x-www-form-urlencoded" },
+				body: new URLSearchParams(params),
+			}),
+		);
+		return { status: res.status, body: await res.json() };
+	}
+
+	/** Registers a client, signs in as `user`, and allows on the consent page. */
+	async function authorizeAs(app: App, user: string) {
+		const registered = await app.handler.handle(
+			new Request(`${BASE_URL}/oauth/reg`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					client_name: "Test client",
+					redirect_uris: [REDIRECT],
+					token_endpoint_auth_method: "none",
+					grant_types: ["authorization_code", "refresh_token"],
+					response_types: ["code"],
+				}),
+			}),
+		);
+		expect(registered.status).toBe(201);
+		const clientId = (await registered.json()).client_id as string;
+
+		const verifier = crypto.randomUUID() + crypto.randomUUID();
+		const authorize = new URL(`${BASE_URL}/oauth/auth`);
+		authorize.search = new URLSearchParams({
+			client_id: clientId,
+			response_type: "code",
+			redirect_uri: REDIRECT,
+			code_challenge: new Bun.CryptoHasher("sha256")
+				.update(verifier)
+				.digest("base64url"),
+			code_challenge_method: "S256",
+			scope: "read",
+			resource: RESOURCE,
+		}).toString();
+		const jar = new Map<string, string>();
+		let page = await browse(app, user, jar, authorize.href);
+		if (page.response?.status === 200) {
+			expect(await page.response.text()).toContain("Test client");
+			page = await browse(app, user, jar, page.url, {
+				method: "POST",
+				headers: { "content-type": "application/x-www-form-urlencoded" },
+				body: "decision=allow",
+			});
+		}
+		return { clientId, verifier, callback: new URL(page.url).searchParams };
+	}
+
+	/** Signs in as `user` and gets tokens. */
+	async function signIn(app: App, user = "alice") {
+		const { clientId, verifier, callback } = await authorizeAs(app, user);
+		const code = callback.get("code");
+		if (!code) throw new Error(`no code: ${callback}`);
+		const tokens = await token(app, {
+			grant_type: "authorization_code",
+			code,
+			code_verifier: verifier,
+			redirect_uri: REDIRECT,
+			client_id: clientId,
+			resource: RESOURCE,
+		});
+		expect(tokens.status).toBe(200);
+		return {
+			clientId,
+			accessToken: tokens.body.access_token as string,
+			refreshToken: tokens.body.refresh_token as string,
+		};
+	}
+
+	async function withMcp(config: Parameters<typeof seeded>[0] = {}) {
+		const app = await seeded({ mcp: { secret: MCP_SECRET }, ...config });
+		return app;
 	}
 
 	async function mcp(
 		handler: Handler,
 		method: string,
+		authorization: string,
 		params: Record<string, unknown> = {},
-		authorization = "Bearer token-alice",
 	) {
 		const res = await handler.handle(
 			new Request(RESOURCE, {
@@ -1049,27 +1158,34 @@ describe("MCP", () => {
 		return { status: res.status, headers: res.headers, body: JSON.parse(data) };
 	}
 
-	async function call(handler: Handler, args: Record<string, unknown>) {
-		const { body } = await mcp(handler, "tools/call", {
-			name: "query",
-			arguments: args,
-		});
-		const result = body.result;
-		return {
-			isError: result.isError,
-			data: JSON.parse(result.content[0].text),
+	/** An app with MCP on, and a function that calls the query tool as alice. */
+	async function withQuery() {
+		const app = await withMcp();
+		const { accessToken } = await signIn(app);
+		const call = async (args: Record<string, unknown>) => {
+			const { body } = await mcp(
+				app.handler,
+				"tools/call",
+				`Bearer ${accessToken}`,
+				{ name: "query", arguments: args },
+			);
+			return {
+				isError: body.result.isError,
+				data: JSON.parse(body.result.content[0].text),
+			};
 		};
+		return { ...app, accessToken, call };
 	}
 
 	test("is off without mcp config", async () => {
 		const { handler } = await seeded();
-		const { status } = await mcp(handler, "tools/list");
-		expect(status).toBe(404);
-		const metadata = await handler.handle(new Request(METADATA));
-		expect(metadata.status).toBe(404);
+		expect((await mcp(handler, "tools/list", "Bearer x")).status).toBe(404);
+		for (const url of [METADATA, `${BASE_URL}/oauth/reg`]) {
+			expect((await handler.handle(new Request(url))).status).toBe(404);
+		}
 	});
 
-	test("serves protected resource metadata", async () => {
+	test("serves protected resource and authorization server metadata", async () => {
 		const { handler } = await withMcp();
 		for (const url of [
 			METADATA,
@@ -1078,22 +1194,31 @@ describe("MCP", () => {
 			const res = await handler.handle(new Request(url));
 			expect(res.status).toBe(200);
 			expect(res.headers.get("access-control-allow-origin")).toBe("*");
-			expect(await res.json()).toEqual({
+			expect(await res.json()).toMatchObject({
 				resource: RESOURCE,
 				resource_name: "Barnacle",
-				authorization_servers: ["https://auth.example.com"],
-				scopes_supported: ["barnacle:read"],
-				bearer_methods_supported: ["header"],
+				authorization_servers: [`${BASE_URL}/oauth`],
+				scopes_supported: ["read"],
 			});
 		}
+		const server = await handler.handle(
+			new Request(
+				`http://localhost/.well-known/oauth-authorization-server${MOUNT}/oauth`,
+			),
+		);
+		expect(await server.json()).toMatchObject({
+			issuer: `${BASE_URL}/oauth`,
+			registration_endpoint: `${BASE_URL}/oauth/reg`,
+			code_challenge_methods_supported: ["S256"],
+		});
 	});
 
-	test("needs a valid bearer token; the key pair and a session are refused", async () => {
+	test("needs a Barnacle access token; the key pair and a session are refused", async () => {
 		const { handler } = await withMcp();
-		const challenge = `Bearer resource_metadata="${METADATA}", scope="barnacle:read"`;
+		const challenge = `Bearer resource_metadata="${METADATA}", scope="read"`;
 
 		for (const authorization of ["", basicAuth()]) {
-			const res = await mcp(handler, "tools/list", {}, authorization);
+			const res = await mcp(handler, "tools/list", authorization);
 			expect(res.status).toBe(401);
 			expect(res.headers.get("www-authenticate")).toBe(challenge);
 		}
@@ -1105,28 +1230,62 @@ describe("MCP", () => {
 		);
 		expect(session.status).toBe(401);
 
-		for (const token of ["wrong", "token-throws"]) {
-			const res = await mcp(handler, "tools/list", {}, `Bearer ${token}`);
-			expect(res.status).toBe(401);
-			expect(res.headers.get("www-authenticate")).toBe(
-				`${challenge}, error="invalid_token"`,
-			);
-		}
+		const wrong = await mcp(handler, "tools/list", "Bearer wrong");
+		expect(wrong.status).toBe(401);
+		expect(wrong.headers.get("www-authenticate")).toBe(
+			`${challenge}, error="invalid_token"`,
+		);
 	});
 
-	test("applies canAccess to the token's user", async () => {
-		const { handler } = await withMcp({
-			canAccess: (user, { session }) =>
-				user.id === "alice" && session === undefined,
+	test("signs in through the host, asks for consent, and issues a token", async () => {
+		const app = await withMcp();
+		const { accessToken } = await signIn(app);
+		const res = await mcp(app.handler, "tools/list", `Bearer ${accessToken}`);
+		expect(res.status).toBe(200);
+		const stored = app.inner
+			.query("select key, payload from barnacle_oauth_records")
+			.all() as { key: string; payload: string }[];
+		expect(
+			stored.some(
+				(row) =>
+					row.key.includes(accessToken) || row.payload.includes(accessToken),
+			),
+		).toBe(false);
+	});
+
+	test("canAccess refuses the user at authorization", async () => {
+		const app = await withMcp({
+			canAccess: (identity) => identity.subject === "alice",
 		});
-		expect((await mcp(handler, "tools/list")).status).toBe(200);
-		const bob = await mcp(handler, "tools/list", {}, "Bearer token-bob");
-		expect(bob.status).toBe(403);
+		const { callback } = await authorizeAs(app, "bob");
+		expect(callback.get("error")).toBe("access_denied");
+	});
+
+	test("a user that the host removed cannot refresh", async () => {
+		const app = await withMcp();
+		const { clientId, refreshToken } = await signIn(app);
+		const refresh = (refresh_token: string) =>
+			token(app, {
+				grant_type: "refresh_token",
+				refresh_token,
+				client_id: clientId,
+				resource: RESOURCE,
+			});
+		const rotated = await refresh(refreshToken);
+		expect(rotated.status).toBe(200);
+		app.removedUsers.add("alice");
+		const refused = await refresh(rotated.body.refresh_token);
+		expect(refused.status).toBe(400);
+		expect(refused.body.error).toBe("invalid_grant");
 	});
 
 	test("lists one read-only query tool", async () => {
-		const { handler } = await withMcp();
-		const { status, body } = await mcp(handler, "tools/list");
+		const { handler, accessToken } = await withQuery();
+		const { status, body } = await mcp(
+			handler,
+			"tools/list",
+			`Bearer ${accessToken}`,
+		);
 		expect(status).toBe(200);
 		expect(body.result.tools.map((t: { name: string }) => t.name)).toEqual([
 			"query",
@@ -1135,11 +1294,11 @@ describe("MCP", () => {
 	});
 
 	test("query returns the read API output for each target", async () => {
-		const { handler } = await withMcp();
+		const { handler, call } = await withQuery();
 		const filter = [
 			{ type: "string", column: "name", operator: "contains", value: "chat" },
 		];
-		const observations = await call(handler, {
+		const observations = await call({
 			target: "observations",
 			params: { filter, fields: "core,basic", limit: 10 },
 		});
@@ -1159,18 +1318,18 @@ describe("MCP", () => {
 			fromTimestamp: DAY1,
 			toTimestamp: DAY3,
 		};
-		const viaMcp = await call(handler, {
+		const viaMcp = await call({
 			target: "metrics",
 			params: metricsQuery,
 		});
 		expect(viaMcp.data).toEqual((await metrics(handler, metricsQuery)).body);
 
-		const trace = await call(handler, { target: "trace", id: T1 });
+		const trace = await call({ target: "trace", id: T1 });
 		expect(trace.data).toEqual(
 			(await read(handler, `/api/public/v2/traces/${T1}`)).body,
 		);
 
-		const traces = await call(handler, {
+		const traces = await call({
 			target: "traces",
 			params: { environment: ["default", "staging"], limit: 2 },
 		});
@@ -1178,10 +1337,10 @@ describe("MCP", () => {
 	});
 
 	test("query reports read API errors as tool errors", async () => {
-		const { handler } = await withMcp();
-		const missing = await call(handler, { target: "trace", id: "nope" });
+		const { call } = await withQuery();
+		const missing = await call({ target: "trace", id: "nope" });
 		expect(missing.isError).toBe(true);
-		const bad = await call(handler, {
+		const bad = await call({
 			target: "metrics",
 			params: { view: "nope", metrics: [] },
 		});

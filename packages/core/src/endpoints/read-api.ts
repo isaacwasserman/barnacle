@@ -23,9 +23,14 @@ import { traceSearch } from "../filter.js";
 import { parseMetricsQuery, runMetricsQuery } from "../metrics.js";
 import { PROJECT_ID, listObservationsV2 } from "../observations-api.js";
 import { jsonArrayHas, likeEscape } from "../sql.js";
-import type { DBTables, Db, DefineBarnacleEndpoint, SvcCtx } from "../types.js";
+import type {
+	DBTables,
+	Db,
+	DefineBarnacleEndpoint,
+	EndpointCtx,
+} from "../types.js";
 
-type Ctx = { context: { serviceCtx: SvcCtx } };
+type Ctx = { context: { serviceCtx: EndpointCtx } };
 type TraceEb = ExpressionBuilder<DBTables, "traces">;
 
 const DEFAULT_LIMIT = 50;
@@ -162,7 +167,7 @@ async function userIdsBySession(db: Db, sessionIds: string[]) {
 /**
  * The read API: Langfuse's public read endpoints, plus Barnacle extensions for
  * traces, sessions and users. A request authenticates with the Langfuse key
- * pair or with the host's better-auth session.
+ * pair or with the host's signed-in user.
  */
 export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 	// biome-ignore lint/suspicious/noExplicitAny: passthrough over defineEndpoint's generic signature
@@ -181,10 +186,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				},
 			},
 			async (ctx: unknown) => {
-				await requireReader(
-					(ctx as Ctx).context.serviceCtx.config,
-					headersOf(ctx),
-				);
+				await requireReader((ctx as Ctx).context.serviceCtx, headersOf(ctx));
 				return handler(ctx);
 			},
 		)) as unknown as DefineBarnacleEndpoint;

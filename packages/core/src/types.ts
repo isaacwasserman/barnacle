@@ -1,8 +1,10 @@
 import type {
 	DefineEndpoint,
+	Identity,
 	KyselyFromServiceDBSchema,
 	ServiceContext,
 } from "futonic";
+import type { OAuthServerApi } from "futonic/oauth";
 import type { BarnacleSchema } from "./schema.js";
 
 export const OBSERVATION_TYPES = [
@@ -23,92 +25,21 @@ export type ObservationType = (typeof OBSERVATION_TYPES)[number];
 export const LEVELS = ["DEBUG", "DEFAULT", "WARNING", "ERROR"] as const;
 export type Level = (typeof LEVELS)[number];
 
-/**
- * A signed-in better-auth user. It has the standard better-auth user fields and
- * any additional fields of the host.
- */
-export interface SessionUser {
-	id: string;
-	email?: string | null;
-	name?: string | null;
-	emailVerified?: boolean;
-	image?: string | null;
-	createdAt?: Date;
-	updatedAt?: Date;
-	[field: string]: unknown;
-}
-
-/** A better-auth session record. */
-export interface SessionRecord {
-	id: string;
-	userId: string;
-	token?: string;
-	expiresAt: Date;
-	createdAt?: Date;
-	updatedAt?: Date;
-	ipAddress?: string | null;
-	userAgent?: string | null;
-	[field: string]: unknown;
-}
+/** Decides if a signed-in user can read the data. */
+export type CanAccess = (identity: Identity) => boolean | Promise<boolean>;
 
 /**
- * The part of a better-auth instance that Barnacle uses. Pass the host's
- * `betterAuth(...)` instance.
+ * Turns on the MCP server at `<basePath>/mcp`. Barnacle is its OAuth
+ * authorization server; users sign in through the host's identity provider.
  */
-export interface AuthLike {
-	api: {
-		getSession(opts: { headers: Headers }): Promise<{
-			user: SessionUser;
-			session?: SessionRecord;
-		} | null>;
-	};
+export interface McpConfig {
+	/** Key material for OAuth cookies and signing keys; at least 32 characters. Keep it stable. */
+	secret: string;
+	/** Seconds. Defaults to 1 hour; a removed user keeps MCP access for at most this long. */
+	accessTokenTtl?: number;
+	/** Seconds. Defaults to 30 days. */
+	refreshTokenTtl?: number;
 }
-
-type SessionOf<A extends AuthLike> = NonNullable<
-	Awaited<ReturnType<A["api"]["getSession"]>>
->;
-
-/** The user that `getSession` of `A` returns, with the host's additional fields. */
-export type AuthUser<A extends AuthLike = AuthLike> = SessionOf<A>["user"];
-
-/** The session that `getSession` of `A` returns. */
-export type AuthSession<A extends AuthLike = AuthLike> = SessionOf<A> extends {
-	session: infer S;
-}
-	? S
-	: SessionRecord | undefined;
-
-/** The second argument of `canAccess`. */
-export interface CanAccessContext<A extends AuthLike = AuthLike> {
-	/** Undefined when the request uses an MCP OAuth access token. */
-	session: AuthSession<A> | undefined;
-}
-
-/**
- * Turns on the MCP server at `<basePath>/mcp`. Barnacle is an OAuth resource
- * server only: an external authorization server issues the tokens, and
- * `verifyToken` checks them.
- */
-export interface McpConfig<A extends AuthLike = AuthLike> {
-	/** Issuer URLs of the authorization servers that issue tokens for the MCP server. */
-	authorizationServers: string[];
-	/** Scopes that MCP clients must request. */
-	scopes?: string[];
-	/**
-	 * Checks an OAuth access token. Returns the user that the token was issued
-	 * to, or null when the token is not valid. It must refuse a token whose
-	 * audience is not `resource`, the URL of the MCP server.
-	 */
-	verifyToken(
-		token: string,
-		context: { resource: string; request: Request },
-	): Promise<AuthUser<A> | null>;
-}
-
-export type CanAccess<A extends AuthLike = AuthLike> = (
-	user: AuthUser<A>,
-	context: CanAccessContext<A>,
-) => boolean | Promise<boolean>;
 
 /**
  * A Langfuse key pair. Clients send it as HTTP Basic auth
@@ -138,21 +69,17 @@ export interface ModelPrice {
 	prices?: Record<string, number>;
 }
 
-export type BarnacleConfig<A extends AuthLike = AuthLike> = {
-	/** The host's better-auth instance. It authenticates read API requests from signed-in users. */
-	auth: A;
+export type BarnacleConfig = {
 	/** The key pair that Langfuse SDKs and API clients use. */
 	apiKey: ApiKeyPair;
 	/**
-	 * Decides if a signed-in user can read the data. It gets the user and the
-	 * session exactly as `auth.api.getSession` returns them, so the host's
-	 * additional user fields are typed. For an MCP request, it gets the user
-	 * from `mcp.verifyToken` and no session. When you omit it, all signed-in
-	 * users can read the data.
+	 * Decides if a signed-in user can read the data, in the portal and over
+	 * MCP. It gets the identity from the host's identity provider. When you
+	 * omit it, all signed-in users can read the data.
 	 */
-	canAccess?: CanAccess<A>;
+	canAccess?: CanAccess;
 	/** Turns on the MCP server. Without it, `<basePath>/mcp` answers 404. */
-	mcp?: McpConfig<A>;
+	mcp?: McpConfig;
 	/** Prices that Barnacle uses to calculate cost when the SDK sends none. */
 	modelPrices?: ModelPrice[];
 	/** Largest OTLP request body that the ingestion endpoint accepts. Default 10 MiB. */
@@ -191,8 +118,29 @@ export const DEFAULT_MAX_BUFFERED_SPANS = 50_000;
 export const DEFAULT_MAX_INGESTION_BYTES = 10 * 1024 * 1024;
 
 export type Db = KyselyFromServiceDBSchema<BarnacleSchema>;
-export type SvcCtx = ServiceContext<BarnacleConfig, Db>;
-export type DefineBarnacleEndpoint = DefineEndpoint<BarnacleConfig, Db>;
+type Extensions = { oauth: OAuthServerApi<"/mcp"> };
+export type SvcCtx = ServiceContext<
+	BarnacleConfig,
+	Db,
+	undefined,
+	false,
+	Extensions
+>;
+/** The context of an endpoint, which also knows the signed-in user. */
+export type EndpointCtx = ServiceContext<
+	BarnacleConfig,
+	Db,
+	undefined,
+	true,
+	Extensions
+>;
+export type DefineBarnacleEndpoint = DefineEndpoint<
+	BarnacleConfig,
+	Db,
+	undefined,
+	true,
+	Extensions
+>;
 
 export type DBTables = Db extends import("kysely").Kysely<infer S> ? S : never;
 export type TraceRow = DBTables["traces"];

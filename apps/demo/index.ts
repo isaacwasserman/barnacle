@@ -13,8 +13,11 @@ const app = await createApp({
 		secretKey: process.env.LANGFUSE_SECRET_KEY ?? "sk-lf-demo",
 	},
 	canAccess: adminEmails
-		? (user) => !!user.email && adminEmails.includes(user.email)
+		? (identity) => !!identity.email && adminEmails.includes(identity.email)
 		: undefined,
+	mcpSecret:
+		process.env.BARNACLE_MCP_SECRET ??
+		"demo-mcp-secret-change-me-in-production",
 	modelPrices: [
 		{
 			match: /^claude-haiku-5-5/,
@@ -50,3 +53,4 @@ console.log(`Barnacle demo at ${server.url}`);
 console.log("  portal:    /");
 console.log(`  langfuse:  LANGFUSE_BASE_URL=${baseURL}${app.mount}`);
 console.log(`  openapi:   ${app.mount}/reference`);
+console.log(`  mcp:       ${baseURL}${app.mount}/mcp`);

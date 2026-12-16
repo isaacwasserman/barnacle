@@ -60,19 +60,20 @@ class SpanBuffer {
 	}
 }
 
-const buffers = new WeakMap<SvcCtx, SpanBuffer>();
+/** Keyed by config: futonic gives each request its own context object, but one config. */
+const buffers = new WeakMap<SvcCtx["config"], SpanBuffer>();
 
 function bufferOf(svc: SvcCtx): SpanBuffer | undefined {
 	const ingestion = svc.config.ingestion;
 	if (ingestion?.mode !== "buffer") return undefined;
-	let buffer = buffers.get(svc);
+	let buffer = buffers.get(svc.config);
 	if (!buffer) {
 		buffer = new SpanBuffer(
 			svc,
 			ingestion.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS,
 			ingestion.maxBufferedSpans ?? DEFAULT_MAX_BUFFERED_SPANS,
 		);
-		buffers.set(svc, buffer);
+		buffers.set(svc.config, buffer);
 	}
 	return buffer;
 }

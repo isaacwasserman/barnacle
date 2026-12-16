@@ -82,3 +82,24 @@ CREATE TABLE IF NOT EXISTS `barnacle_aliases` (
   `metadata` json,
   UNIQUE INDEX `barnacle_aliases_target_unique` (`target`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `barnacle_oauth_records` (
+  `key` varchar(255) PRIMARY KEY NOT NULL,
+  `model` varchar(255) NOT NULL,
+  `payload` text NOT NULL,
+  `grant_id` varchar(255),
+  `uid` varchar(255),
+  `user_code` varchar(255),
+  `expires_at` int,
+  `consumed_at` int,
+  INDEX `barnacle_oauth_records_grant_id_idx` (`grant_id`),
+  INDEX `barnacle_oauth_records_uid_idx` (`uid`),
+  INDEX `barnacle_oauth_records_expires_at_idx` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `barnacle_oauth_identities` (
+  `subject` varchar(255) PRIMARY KEY NOT NULL,
+  `identity` text NOT NULL,
+  `state` text,
+  `updated_at` int NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

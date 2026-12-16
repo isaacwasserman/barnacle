@@ -1,6 +1,6 @@
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+import type { OAuthServerApi } from "futonic/oauth";
 import { z } from "zod";
-import { NO_ACCESS, canRead } from "./auth.js";
 import type { BarnacleConfig } from "./types.js";
 import { OBSERVATION_COLUMNS, TRACE_COLUMNS, VIEWS } from "./views.js";
 
@@ -84,30 +84,34 @@ function pathOf(input: QueryInput): string {
 
 type Fetch = (request: Request) => Promise<Response>;
 
-const METADATA_PATH = "/.well-known/oauth-protected-resource";
-const CORS = {
-	"access-control-allow-origin": "*",
-	"access-control-allow-methods": "GET, OPTIONS",
-};
+export const MCP_RESOURCE = "/mcp";
+export const MCP_SCOPES = ["read"];
+
+/** A thrown better-call `APIError` as a response, with its headers (such as `WWW-Authenticate`). */
+function errorResponse(error: unknown): Response {
+	const { statusCode, body, headers } = error as {
+		statusCode?: number;
+		body?: unknown;
+		headers?: HeadersInit;
+	};
+	if (typeof statusCode !== "number") throw error;
+	return Response.json(body ?? null, { status: statusCode, headers });
+}
 
 /**
- * Serves MCP at `<basePath>/mcp` with one read-only `query` tool, and its
- * OAuth protected resource metadata (RFC 9728). The returned function answers
- * null for other paths. The tool calls the read API in-process, so it shares
- * its validation and output.
+ * Serves MCP at `<basePath>/mcp` with one read-only `query` tool. Access needs
+ * an access token from Barnacle's own OAuth server (`oauth.authorize`). The
+ * returned function answers null for other paths. The tool calls the read API
+ * in-process, so it shares its validation and output.
  */
 export function createMcpEndpoint(
 	config: BarnacleConfig,
+	oauth: OAuthServerApi<typeof MCP_RESOURCE>,
 	basePath: string,
 	readApi: Fetch,
 ): (request: Request) => Promise<Response> | null {
-	const { mcp } = config;
-	if (!mcp) return () => null;
-	const mcpPath = `${basePath}/mcp`;
-	const metadataPaths = [
-		`${basePath}${METADATA_PATH}`,
-		`${METADATA_PATH}${mcpPath}`,
-	];
+	if (!config.mcp) return () => null;
+	const mcpPath = `${basePath}${MCP_RESOURCE}`;
 	const authorization = `Basic ${Buffer.from(
 		`${config.apiKey.publicKey}:${config.apiKey.secretKey}`,
 	).toString("base64")}`;
@@ -147,60 +151,15 @@ export function createMcpEndpoint(
 		return server;
 	});
 
-	const challenge = (origin: string, error?: string): Response => {
-		const params = [`resource_metadata="${origin}${basePath}${METADATA_PATH}"`];
-		if (mcp.scopes?.length) params.push(`scope="${mcp.scopes.join(" ")}"`);
-		if (error) params.push(`error="${error}"`);
-		return Response.json(
-			{
-				error: "unauthorized",
-				message: "Send an OAuth access token as Authorization: Bearer.",
-			},
-			{
-				status: 401,
-				headers: { "www-authenticate": `Bearer ${params.join(", ")}` },
-			},
-		);
-	};
-
-	const serve = async (request: Request, origin: string) => {
-		const [scheme, token] =
-			request.headers.get("authorization")?.split(" ") ?? [];
-		if (scheme?.toLowerCase() !== "bearer" || !token) return challenge(origin);
-		const user = await mcp
-			.verifyToken(token, {
-				resource: `${origin}${mcpPath}`,
-				request: request.clone(),
-			})
-			.catch(() => null);
-		if (!user) return challenge(origin, "invalid_token");
-		if (!(await canRead(config, user, undefined))) {
-			return Response.json(
-				{ error: "forbidden", message: NO_ACCESS },
-				{ status: 403 },
-			);
+	const serve = async (request: Request) => {
+		try {
+			await oauth.authorize(request, MCP_RESOURCE, MCP_SCOPES);
+		} catch (error) {
+			return errorResponse(error);
 		}
 		return handler.fetch(request);
 	};
 
-	return (request) => {
-		const { pathname, origin } = new URL(request.url);
-		if (metadataPaths.includes(pathname)) {
-			return Promise.resolve(
-				request.method === "OPTIONS"
-					? new Response(null, { status: 204, headers: CORS })
-					: Response.json(
-							{
-								resource: `${origin}${mcpPath}`,
-								resource_name: "Barnacle",
-								authorization_servers: mcp.authorizationServers,
-								scopes_supported: mcp.scopes,
-								bearer_methods_supported: ["header"],
-							},
-							{ headers: CORS },
-						),
-			);
-		}
-		return pathname === mcpPath ? serve(request, origin) : null;
-	};
+	return (request) =>
+		new URL(request.url).pathname === mcpPath ? serve(request) : null;
 }

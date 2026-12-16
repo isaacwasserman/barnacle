@@ -6,6 +6,9 @@ import "./index.css";
 
 const authClient = createAuthClient({ baseURL: window.location.origin });
 
+/** Barnacle's `/signin` sends the browser here with the page to go back to. */
+const returnTo = new URLSearchParams(window.location.search).get("returnTo");
+
 function SignIn() {
 	const [mode, setMode] = useState<"in" | "up">("up");
 	const [email, setEmail] = useState("");
@@ -60,6 +63,13 @@ function App() {
 	const session = authClient.useSession();
 	if (session.isPending) return null;
 	if (!session.data) return <SignIn />;
+	if (
+		returnTo &&
+		new URL(returnTo, window.location.href).origin === window.location.origin
+	) {
+		window.location.replace(returnTo);
+		return null;
+	}
 	return (
 		<ObservabilityPortal baseUrl="/api/observability" className="demo-portal" />
 	);
