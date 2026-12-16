@@ -7,6 +7,7 @@ import {
 	MAX_TARGET_LENGTH,
 	aliasCandidates,
 } from "./aliases.js";
+import { createBarnacle } from "./index.js";
 import { barnacleSchema } from "./schema.js";
 
 /** The schema's tables and the OAuth tables that futonic adds. */
@@ -23,6 +24,7 @@ import {
 	basicAuth,
 	createTestService,
 	exportRequest,
+	fakeIdentity,
 	span,
 } from "./test-helpers.js";
 
@@ -1183,6 +1185,17 @@ describe("MCP", () => {
 		for (const url of [METADATA, `${BASE_URL}/oauth/reg`]) {
 			expect((await handler.handle(new Request(url))).status).toBe(404);
 		}
+	});
+
+	test("mcp needs baseUrl and an identity provider with refresh", () => {
+		const database = { connection: {} as never, provider: "sqlite" as const };
+		const config = { apiKey: KEYS, mcp: { secret: MCP_SECRET } };
+		expect(() =>
+			createBarnacle({ database, identity: fakeIdentity(), config }),
+		).toThrow("Barnacle: mcp needs baseUrl.");
+		expect(() =>
+			createBarnacle({ database, baseUrl: BASE_URL, config }),
+		).toThrow("Barnacle: mcp needs an identity provider with refresh()");
 	});
 
 	test("serves protected resource and authorization server metadata", async () => {

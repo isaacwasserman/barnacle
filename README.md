@@ -394,6 +394,8 @@ createBarnacle({
 });
 ```
 
+MCP needs `baseUrl` and an identity provider with `refresh()`; without them, `createBarnacle` throws.
+
 `canAccess(identity)` runs when the user allows a client and again at each token refresh, after the identity provider's `refresh(subject)`. A user who was removed from your app, or who `canAccess` now refuses, loses access within one access-token lifetime. Access tokens are opaque, and Barnacle stores only their hashes.
 
 Barnacle serves the OAuth endpoints under `<basePath>/oauth` and the protected resource metadata (RFC 9728) at `<basePath>/.well-known/oauth-protected-resource/mcp`. A request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata="…"`, which MCP clients follow. Some clients look for metadata at the root of your app (`/.well-known/oauth-protected-resource<basePath>/mcp` and `/.well-known/oauth-authorization-server<basePath>/oauth`): send `/.well-known/*` to the same handler, and it answers them.

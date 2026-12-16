@@ -223,6 +223,14 @@ export type BarnacleRouter = BarnacleEndpoints;
  * then point Langfuse SDKs at that base path.
  */
 export function createBarnacle(options: BarnacleArgs) {
+	if (options.config.mcp) {
+		if (!options.baseUrl) throw new Error("Barnacle: mcp needs baseUrl.");
+		if (!options.identity?.refresh) {
+			throw new Error(
+				"Barnacle: mcp needs an identity provider with refresh(), such as betterAuth or oidc.",
+			);
+		}
+	}
 	const service = barnacleConstructor({
 		...options,
 		identity: options.identity ?? NO_IDENTITY,
