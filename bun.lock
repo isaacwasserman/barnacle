@@ -62,7 +62,7 @@
     },
     "packages/core": {
       "name": "@barnacle/core",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "dependencies": {
         "@modelcontextprotocol/server": "2.5.0",
         "@standard-schema/spec": "^1.1.0",
@@ -98,7 +98,7 @@
     },
     "packages/drizzle": {
       "name": "@barnacle/drizzle",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "dependencies": {
         "@barnacle/core": "^0.7.0",
         "futonic": "0.4.2",
@@ -111,9 +111,9 @@
     },
     "packages/react": {
       "name": "@barnacle/react",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "dependencies": {
-        "@barnacle/core": "^0.6.0",
+        "@barnacle/core": "^0.7.1",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "tailwind-merge": "^3.5.0",
