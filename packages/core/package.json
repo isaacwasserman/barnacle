@@ -1,6 +1,6 @@
 {
 	"name": "@barnacle/core",
-	"version": "0.7.0",
+	"version": "0.7.1",
 	"description": "Embeddable, Langfuse-compatible LLM observability service built on futonic",
 	"type": "module",
 	"main": "./dist/index.js",
