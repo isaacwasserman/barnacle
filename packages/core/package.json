@@ -40,7 +40,7 @@
 		"@standard-schema/spec": "^1.1.0",
 		"better-call": "^2.0.5",
 		"fetch-to-node": "^2.1.0",
-		"futonic": "0.4.1",
+		"futonic": "0.4.2",
 		"kysely": "^0.29.3",
 		"liqe": "^3.8.7",
 		"oidc-provider": "^9.16.1",
