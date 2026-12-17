@@ -4,6 +4,7 @@ import {
 	type BarnacleConfig,
 	createBarnacle,
 } from "@barnacle/core";
+import { betterAuth as betterAuthIdentity } from "@barnacle/core/identity";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { testUtils } from "better-auth/plugins";
@@ -30,8 +31,10 @@ export interface CreateAppOptions {
 	baseURL?: string;
 	mount?: string;
 	apiKey?: BarnacleConfig["apiKey"];
-	canAccess?: BarnacleConfig<Auth>["canAccess"];
+	canAccess?: BarnacleConfig["canAccess"];
 	modelPrices?: BarnacleConfig["modelPrices"];
+	/** Turns on the MCP server; at least 32 characters. */
+	mcpSecret?: string;
 }
 
 export async function createApp(options: CreateAppOptions = {}) {
@@ -42,6 +45,7 @@ export async function createApp(options: CreateAppOptions = {}) {
 		apiKey = { publicKey: "pk-lf-demo", secretKey: "sk-lf-demo" },
 		canAccess,
 		modelPrices,
+		mcpSecret,
 	} = options;
 
 	const inner = new Database(dbPath);
@@ -58,17 +62,29 @@ export async function createApp(options: CreateAppOptions = {}) {
 			connection: db as unknown as BarnacleArgs["database"]["connection"],
 			provider: "sqlite",
 		},
-		config: { auth, apiKey, canAccess, modelPrices },
+		baseUrl: `${baseURL}${mount}`,
+		// The portal page is the demo's sign-in page.
+		identity: betterAuthIdentity(auth, { signInUrl: "/" }),
+		config: {
+			apiKey,
+			canAccess,
+			modelPrices,
+			mcp: mcpSecret ? { secret: mcpSecret } : undefined,
+		},
 	});
 	const handler = barnacle.createHandler({
-		basePath: mount,
 		openApi: { servers: [{ url: mount }] },
 	});
 
 	async function fetch(request: Request): Promise<Response> {
 		const { pathname } = new URL(request.url);
 		if (pathname.startsWith("/api/auth")) return auth.handler(request);
-		if (pathname === mount || pathname.startsWith(`${mount}/`))
+		// MCP clients also look for OAuth metadata at the root `/.well-known/` path.
+		if (
+			pathname === mount ||
+			pathname.startsWith(`${mount}/`) ||
+			pathname.startsWith("/.well-known/")
+		)
 			return handler.handle(request);
 		return Response.json({ error: "Not found" }, { status: 404 });
 	}

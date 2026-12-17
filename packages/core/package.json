@@ -18,6 +18,14 @@
 			"types": "./dist/otel.d.ts",
 			"import": "./dist/otel.js"
 		},
+		"./identity": {
+			"types": "./dist/identity.d.ts",
+			"import": "./dist/identity.js"
+		},
+		"./oidc": {
+			"types": "./dist/oidc.d.ts",
+			"import": "./dist/oidc.js"
+		},
 		"./migrations/*": "./migrations/*"
 	},
 	"scripts": {
@@ -31,17 +39,23 @@
 		"@modelcontextprotocol/server": "2.5.0",
 		"@standard-schema/spec": "^1.1.0",
 		"better-call": "^2.0.5",
-		"futonic": "0.3.0",
+		"fetch-to-node": "^2.1.0",
+		"futonic": "0.4.0",
 		"kysely": "^0.29.3",
 		"liqe": "^3.8.7",
+		"oidc-provider": "^9.16.1",
 		"zod": "^4.4.3"
 	},
 	"peerDependencies": {
 		"@opentelemetry/core": "^2.0.0",
 		"@opentelemetry/otlp-transformer": ">=0.200.0 <1",
-		"@opentelemetry/sdk-trace-base": "^2.0.0"
+		"@opentelemetry/sdk-trace-base": "^2.0.0",
+		"oauth4webapi": "^3.8.9"
 	},
 	"peerDependenciesMeta": {
+		"oauth4webapi": {
+			"optional": true
+		},
 		"@opentelemetry/core": {
 			"optional": true
 		},
@@ -57,6 +71,7 @@
 		"@opentelemetry/otlp-transformer": "^0.223.2",
 		"@opentelemetry/sdk-trace-base": "^2.12.0",
 		"@types/bun": "latest",
+		"@types/oidc-provider": "^9.16.1",
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},

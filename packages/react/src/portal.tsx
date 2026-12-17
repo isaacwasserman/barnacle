@@ -122,7 +122,7 @@ export function ObservabilityPortal({
 	const mcpUrl = useAsync(
 		() =>
 			fetch(
-				`${baseUrl.replace(/\/$/, "")}/.well-known/oauth-protected-resource`,
+				`${baseUrl.replace(/\/$/, "")}/.well-known/oauth-protected-resource/mcp`,
 			).then(async (res) =>
 				res.ok
 					? ((await res.json()) as { resource: string }).resource
@@ -251,6 +251,14 @@ export function ObservabilityPortal({
 							<div className="text-sm text-dim">
 								{errorMessage(environments.error)}
 							</div>
+							{status === 401 ? (
+								<a
+									className="text-sm text-volume hover:underline"
+									href={`${baseUrl.replace(/\/$/, "")}/signin?returnTo=${encodeURIComponent(window.location.href)}`}
+								>
+									Sign in
+								</a>
+							) : null}
 						</div>
 					) : environments.error ? (
 						<ErrorState

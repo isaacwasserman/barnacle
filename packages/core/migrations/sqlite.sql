@@ -82,3 +82,25 @@ CREATE TABLE IF NOT EXISTS barnacle_aliases (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS barnacle_aliases_target_unique ON barnacle_aliases (target);
+
+CREATE TABLE IF NOT EXISTS barnacle_oauth_records (
+  key TEXT PRIMARY KEY NOT NULL,
+  model TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  grant_id TEXT,
+  uid TEXT,
+  user_code TEXT,
+  expires_at INTEGER,
+  consumed_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_oauth_records_grant_id_idx ON barnacle_oauth_records (grant_id);
+CREATE INDEX IF NOT EXISTS barnacle_oauth_records_uid_idx ON barnacle_oauth_records (uid);
+CREATE INDEX IF NOT EXISTS barnacle_oauth_records_expires_at_idx ON barnacle_oauth_records (expires_at);
+
+CREATE TABLE IF NOT EXISTS barnacle_oauth_identities (
+  subject TEXT PRIMARY KEY NOT NULL,
+  identity TEXT NOT NULL,
+  state TEXT,
+  updated_at INTEGER NOT NULL
+);

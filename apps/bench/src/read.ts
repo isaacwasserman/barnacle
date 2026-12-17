@@ -131,7 +131,6 @@ const VARIANTS: { name: string; setup: string[]; inputProbes: boolean }[] = [
 const barnacle = createBarnacle({
 	database: { connection: pool, provider: "pg" },
 	config: {
-		auth: { api: { getSession: async () => null } },
 		apiKey: { publicKey: "pk-bench", secretKey: "sk-bench" },
 	},
 	logger: { info() {}, warn() {}, error: console.error, debug() {} },

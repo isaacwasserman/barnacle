@@ -1,11 +1,14 @@
 import {
 	type HandlerOptions,
+	type IdentityProvider,
 	type SecurityScheme,
 	createFutonicServiceConstructor,
 	defineService,
 } from "futonic";
+import { oauthServer } from "futonic/oauth";
 import { z } from "zod";
 import { type AliasInput, registerAlias } from "./aliases.js";
+import { canRead } from "./auth.js";
 import { backfillCacheUsage } from "./backfill.js";
 import { createBarnacleEndpoints } from "./endpoints/index.js";
 import {
@@ -16,9 +19,9 @@ import {
 	processQueueBatch,
 	startIngestWorker,
 } from "./ingestion.js";
-import { createMcpEndpoint } from "./mcp.js";
+import { MCP_RESOURCE, MCP_SCOPES, createMcpEndpoint } from "./mcp.js";
 import { barnacleSchema } from "./schema.js";
-import type { AuthLike, BarnacleConfig, McpConfig } from "./types.js";
+import type { BarnacleConfig } from "./types.js";
 
 export {
 	DEFAULT_MAX_INGESTION_BYTES,
@@ -32,19 +35,13 @@ export type {
 } from "./ingestion.js";
 export type {
 	ApiKeyPair,
-	AuthLike,
-	AuthSession,
-	AuthUser,
 	BarnacleConfig,
 	CanAccess,
-	CanAccessContext,
 	IngestionConfig,
 	Level,
 	McpConfig,
 	ModelPrice,
 	ObservationType,
-	SessionRecord,
-	SessionUser,
 } from "./types.js";
 export type {
 	Observation,
@@ -66,9 +63,6 @@ export type * from "better-call";
 export type * from "futonic";
 
 const configSchema = z.object({
-	auth: z.custom<AuthLike>((value) => value != null, {
-		message: "auth is required",
-	}),
 	apiKey: z.object({
 		publicKey: z.string().min(1),
 		secretKey: z.string().min(1),
@@ -80,11 +74,9 @@ const configSchema = z.object({
 		.optional(),
 	mcp: z
 		.object({
-			authorizationServers: z.array(z.url()).min(1),
-			scopes: z.array(z.string().min(1)).optional(),
-			verifyToken: z.custom<McpConfig["verifyToken"]>(
-				(v) => typeof v === "function",
-			),
+			secret: z.string().min(32),
+			accessTokenTtl: z.number().int().positive().optional(),
+			refreshTokenTtl: z.number().int().positive().optional(),
 		})
 		.optional(),
 	modelPrices: z
@@ -115,6 +107,18 @@ export const barnacleServiceDefinition = defineService({
 	id: "barnacle",
 	dbSchema: barnacleSchema,
 	configSchema,
+	identity: { enabled: true },
+	access: (identity, config) => canRead(config as BarnacleConfig, identity),
+	extensions: (use) => [
+		use(
+			oauthServer({
+				resources: {
+					[MCP_RESOURCE]: { name: "Barnacle", scopes: MCP_SCOPES },
+				},
+				settings: (config) => config.mcp ?? null,
+			}),
+		),
+	],
 	endpoints: (defineEndpoint) => createBarnacleEndpoints(defineEndpoint),
 	serviceMethods: (define) => ({
 		/** Writes buffered or queued spans now. See {@link Barnacle.ingestion}. */
@@ -159,9 +163,9 @@ const securitySchemes: Record<string, SecurityScheme> = {
 	sessionCookie: {
 		type: "apiKey",
 		in: "cookie",
-		name: "better-auth.session_token",
+		name: "session",
 		description:
-			"The host's better-auth session cookie. It authorizes the read API, as an alternative to `langfuseBasic`.",
+			"The host's sign-in session, as its identity provider reads it. It authorizes the read API, as an alternative to `langfuseBasic`.",
 	},
 	langfuseBasic: {
 		type: "http",
@@ -188,11 +192,26 @@ function withAuthDocs(options: HandlerOptions): HandlerOptions {
 	};
 }
 
-/** Options for {@link createBarnacle}: `config`, `database`, and an optional `logger`. */
-export type BarnacleArgs<A extends AuthLike = AuthLike> = Omit<
+/**
+ * Options for {@link createBarnacle}: `config`, `database`, `identity` (the
+ * host's identity provider), `baseUrl` (the public URL of the mount; needed
+ * for MCP), and an optional `logger`.
+ */
+export type BarnacleArgs = Omit<
 	Parameters<typeof barnacleConstructor>[0],
-	"config"
-> & { config: BarnacleConfig<A> };
+	"config" | "identity"
+> & {
+	config: BarnacleConfig;
+	/** Who the signed-in user is. Without it, only the key pair can read. */
+	identity?: IdentityProvider;
+};
+
+/** For hosts without sign-in: nobody is ever signed in. */
+const NO_IDENTITY: IdentityProvider = {
+	identify: async () => null,
+	signIn: () =>
+		Response.json({ message: "This host has no sign-in." }, { status: 404 }),
+};
 
 export type BarnacleEndpoints = ReturnType<typeof createBarnacleEndpoints>;
 
@@ -200,17 +219,36 @@ export type BarnacleEndpoints = ReturnType<typeof createBarnacleEndpoints>;
 export type BarnacleRouter = BarnacleEndpoints;
 
 /**
- * Creates the Barnacle service. Mount `createHandler({ basePath })` on a
- * catch-all route, then point Langfuse SDKs at that base path.
+ * Creates the Barnacle service. Mount `createHandler()` on a catch-all route,
+ * then point Langfuse SDKs at that base path.
  */
-export function createBarnacle<A extends AuthLike>(options: BarnacleArgs<A>) {
-	const service = barnacleConstructor(options as BarnacleArgs);
+export function createBarnacle(options: BarnacleArgs) {
+	if (options.config.mcp) {
+		if (!options.baseUrl) throw new Error("Barnacle: mcp needs baseUrl.");
+		if (!options.identity?.refresh) {
+			throw new Error(
+				"Barnacle: mcp needs an identity provider with refresh(), such as betterAuth or oidc.",
+			);
+		}
+	}
+	const service = barnacleConstructor({
+		...options,
+		identity: options.identity ?? NO_IDENTITY,
+	});
 	return {
 		...service,
-		createHandler: (handlerOptions: HandlerOptions) => {
+		createHandler: (handlerOptions: HandlerOptions = {}) => {
 			const handler = service.createHandler(withAuthDocs(handlerOptions));
-			const basePath = handlerOptions.basePath.replace(/\/$/, "");
-			const mcp = createMcpEndpoint(options.config, basePath, handler.handle);
+			const basePath = (
+				handlerOptions.basePath ??
+				(options.baseUrl ? new URL(options.baseUrl).pathname : "")
+			).replace(/\/$/, "");
+			const mcp = createMcpEndpoint(
+				options.config,
+				service.extensions.oauth,
+				basePath,
+				handler.handle,
+			);
 			return {
 				handle: (request: Request) => mcp(request) ?? handler.handle(request),
 			};

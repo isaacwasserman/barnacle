@@ -15,10 +15,10 @@ let unverifiedHeaders: Headers;
 
 beforeAll(async () => {
 	app = await createApp({
-		canAccess: (user, { session }) =>
-			user.emailVerified &&
-			user.email.endsWith("@acme.test") &&
-			session?.userId === user.id,
+		canAccess: (identity) =>
+			identity.claims.emailVerified === true &&
+			!!identity.email?.endsWith("@acme.test"),
+		mcpSecret: "an-e2e-mcp-secret-of-at-least-32-chars",
 		modelPrices: [
 			{
 				match: "claude-haiku-5-5",
@@ -150,12 +150,39 @@ test("bulk traces roll up into users and search", async () => {
 	expect(search.body.meta.totalItems).toBe(2);
 });
 
-test("canAccess gets the full better-auth user and session", async () => {
+test("canAccess gets the better-auth user as an identity", async () => {
 	const path = "/api/public/v2/users";
 	expect((await read(path, new Headers())).status).toBe(401);
 	expect((await read(path, outsiderHeaders)).status).toBe(403);
 	expect((await read(path, unverifiedHeaders)).status).toBe(403);
 	expect((await read(path)).status).toBe(200);
+});
+
+test("MCP clients find Barnacle's OAuth server and sign in through better-auth", async () => {
+	const origin = `http://localhost:${server.port}`;
+	const resource = `http://localhost:3000${app.mount}/mcp`;
+	const unauthorized = await fetch(`${origin}${app.mount}/mcp`, {
+		method: "POST",
+	});
+	expect(unauthorized.status).toBe(401);
+	expect(unauthorized.headers.get("www-authenticate")).toContain(
+		"resource_metadata=",
+	);
+	const metadata = await fetch(
+		`${origin}/.well-known/oauth-protected-resource${app.mount}/mcp`,
+	);
+	expect(await metadata.json()).toMatchObject({
+		resource,
+		authorization_servers: [`http://localhost:3000${app.mount}/oauth`],
+	});
+
+	const signIn = await fetch(
+		`${origin}${app.mount}/signin?returnTo=${encodeURIComponent("/x")}`,
+		{ redirect: "manual" },
+	);
+	expect(signIn.headers.get("location")).toBe(
+		`${origin}/?returnTo=${encodeURIComponent(`${origin}/x`)}`,
+	);
 });
 
 test("Langfuse's own API client reads observations, metrics, and projects", async () => {

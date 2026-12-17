@@ -7,10 +7,10 @@
 
 **Embedded LLM observability for TypeScript apps. Langfuse-compatible.**
 
-Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It runs in your application's process, keeps its tables in your database, and uses your [better-auth](https://better-auth.com) sessions. You do not deploy a separate observability server.
+Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It runs in your application's process, keeps its tables in your database, and signs users in through your app's auth. You do not deploy a separate observability server.
 
 - **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel`; the tests use v6) at your app. Only the base URL and key pair change.
-- **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or the host's better-auth session.
+- **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or a user who is signed in to the host.
 - **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It has its own pixel style and fonts, and it needs no Tailwind or theme setup in your app.
 
 <picture>
@@ -31,7 +31,7 @@ npm install @barnacle/react     # optional: React viewer
 
 ### 2. Create the tables
 
-Barnacle uses four tables: `barnacle_traces`, `barnacle_observations`, `barnacle_aliases` (see [Aliases](#aliases)), and `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)).
+Barnacle uses six tables: `barnacle_traces`, `barnacle_observations`, `barnacle_aliases` (see [Aliases](#aliases)), `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)), and `barnacle_oauth_records` and `barnacle_oauth_identities` (used only by the [MCP server](#mcp-server)).
 
 #### With Drizzle
 
@@ -42,8 +42,10 @@ If you're using Drizzle, just add our schema generator to your existing `schema.
 import * as pg from "drizzle-orm/pg-core";
 import { generateBarnacleSchema } from "@barnacle/drizzle";
 
-export const { barnacleTraces, barnacleObservations, barnacleIngestQueue, barnacleAliases } =
-  generateBarnacleSchema("pg", pg);
+export const {
+  barnacleTraces, barnacleObservations, barnacleIngestQueue, barnacleAliases,
+  barnacleOauthRecords, barnacleOauthIdentities,
+} = generateBarnacleSchema("pg", pg);
 ```
 
 #### Without Drizzle
@@ -63,20 +65,26 @@ On Postgres, `@barnacle/core/migrations/postgres-search-indexes.sql` adds `pg_tr
 ```ts
 // barnacle.ts
 import { createBarnacle } from "@barnacle/core";
+import { betterAuth } from "@barnacle/core/identity";
 import { auth } from "./auth"; // your better-auth instance
 import { pool } from "./db";
 
 export const barnacle = createBarnacle({
   database: { connection: pool, provider: "pg" },
+  // The public URL of the mount. Its path is the handler's base path.
+  baseUrl: "https://your.app/api/observability",
+  // Who the user is. See "Sign-in" below for other auth libraries.
+  identity: betterAuth(auth, { signInUrl: "/login" }),
   config: {
-    auth,
     apiKey: {
       publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
       secretKey: process.env.LANGFUSE_SECRET_KEY!,
     },
     // Optional. All signed-in users can read the data when you omit it.
-    // Gets the user and session that auth.api.getSession returns, typed from your auth instance.
-    canAccess: (user) => user.emailVerified && user.email.endsWith("@acme.com"),
+    // Gets the identity from `identity`. It decides access for the portal and for MCP.
+    canAccess: (identity) => identity.claims.emailVerified === true && !!identity.email?.endsWith("@acme.com"),
+    // Optional. Turns on the MCP server. See "MCP server" below.
+    mcp: { secret: process.env.BARNACLE_MCP_SECRET! },
     // Optional. Used only when the SDK sends no cost for a generation. See "Cached tokens" below.
     modelPrices: [{ match: /^claude-sonnet-5-5/, inputPerToken: 2e-6, outputPerToken: 1e-5 }],
     // Optional. Limits maximum size of an ingest payload after decompression.
@@ -102,9 +110,10 @@ export const barnacle = createBarnacle({
 ```ts
 import { barnacle } from "./barnacle";
 
-const handler = barnacle.createHandler({ basePath: "/api/observability" });
+// The base path comes from `baseUrl`. Without `baseUrl`, pass createHandler({ basePath }).
+const handler = barnacle.createHandler();
 
-// Mount on a catch-all route matching the route provided.
+// Mount on a catch-all route matching the base path.
 // For example, in Next.js:
 export const GET = (request: Request) => handler.handle(request);
 export const POST = GET;
@@ -179,7 +188,7 @@ import { registerTelemetry } from "ai";
 import { barnacle } from "./barnacle";
 
 const exporter = createInProcessSpanExporter({
-  handler: barnacle.createHandler({ basePath: "/api/observability" }),
+  handler: barnacle.createHandler(),
   basePath: "/api/observability",
   apiKey: { publicKey: process.env.LANGFUSE_PUBLIC_KEY!, secretKey: process.env.LANGFUSE_SECRET_KEY! },
 });
@@ -270,11 +279,39 @@ The variables are `--bn-ground`, `--bn-raise`, `--bn-sunk`, `--bn-line`, `--bn-l
 Each read endpoint accepts one of these:
 
 - The key pair as `Authorization: Basic base64(publicKey:secretKey)`, the same as Langfuse Cloud. Langfuse API clients work without changes.
-- The host's better-auth session cookie. The user must pass `canAccess`.
+- A user who is signed in to the host, as the `identity` provider reads the request. The user must pass `canAccess`.
 
 Without either, the answer is `401`. A signed-in user that `canAccess` refuses gets `403`.
 
-`canAccess(user, { session })` gets the `user` and `session` exactly as `auth.api.getSession` returns them: `emailVerified`, `image`, `createdAt`, the session `expiresAt`, and the additional fields of your better-auth config (for example `role`). Barnacle infers their types from `auth`. For an [MCP](#mcp-server) request, `session` is `undefined`. If your auth lets users sign in with an email that is not verified, check `user.emailVerified` before you trust `user.email`.
+### Sign-in
+
+Barnacle does not read your auth library. You pass an identity provider as `identity`, and it tells Barnacle who sent a request: `{ subject, email?, name?, claims }`. `canAccess(identity)` then decides access, for the portal and for [MCP](#mcp-server). Without `identity`, only the key pair can read.
+
+```ts
+import { betterAuth, session } from "@barnacle/core/identity";
+import { oidc } from "@barnacle/core/oidc"; // needs `oauth4webapi`
+
+// better-auth in the same process. `claims` holds the better-auth user, with your additional fields.
+betterAuth(auth, { signInUrl: "/login" });
+
+// Any other auth in the same process (Clerk, NextAuth, custom).
+session({
+  identify: async (request) => toIdentity(await getUser(request)),
+  refresh: async (subject) => toIdentity(await findUser(subject)), // null when the user was removed; needed for MCP
+  signInUrl: "/login",
+});
+
+// A remote OpenID Connect host. Barnacle mounts `<basePath>/auth/callback` and keeps an encrypted session cookie.
+oidc({
+  issuer: "https://id.example.com",
+  clientId: "barnacle",
+  clientSecret: process.env.OIDC_CLIENT_SECRET!,
+  baseUrl: "https://your.app/api/observability",
+  secret: process.env.BARNACLE_COOKIE_SECRET!, // 32+ characters
+});
+```
+
+`GET <basePath>/signin?returnTo=…` sends the browser to the host's sign-in page, and the portal links to it when the user is not signed in. Only a same-origin `returnTo` is kept. If your auth lets users sign in with an email that is not verified, check the verification claim (for better-auth, `identity.claims.emailVerified`) before you trust `identity.email`.
 
 ### Langfuse endpoints
 
@@ -339,35 +376,31 @@ const page = await client("/api/public/v2/traces", { query: { q: "level:ERROR", 
 
 `POST <basePath>/mcp` is a read-only MCP server (Streamable HTTP, stateless). It is off until you set `mcp` in the config; without it, the path answers `404`.
 
-The MCP server accepts only OAuth access tokens (`Authorization: Bearer`). The key pair and the session cookie get `401`. Barnacle is an OAuth resource server only: your authorization server (for example the better-auth `oauth-provider` plugin, Auth0, Clerk, or WorkOS) issues the tokens, and `verifyToken` checks them.
+Barnacle is the OAuth 2.1 authorization server for MCP clients, and your app stays the identity provider. MCP clients register themselves (dynamic client registration), and the user signs in through `identity` and allows the client on a consent page. Barnacle then issues an access token that works only for `<basePath>/mcp`. The key pair and the session cookie get `401`.
 
 ```ts
-import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
-
-const resourceClient = oauthProviderResourceClient(auth).getActions();
-
 createBarnacle({
   // ...
+  baseUrl: "https://your.app/api/observability", // required for MCP
+  identity: betterAuth(auth, { signInUrl: "/login" }), // needs refresh(); betterAuth and oidc have it
   config: {
     // ...
     mcp: {
-      authorizationServers: ["https://your.app/api/auth"],
-      scopes: ["barnacle:read"], // optional
-      async verifyToken(token, { resource }) {
-        const payload = await resourceClient.verifyBearerToken(token, {
-          verifyOptions: { audience: resource },
-          requiredScopes: ["barnacle:read"],
-        });
-        return payload.sub ? (await auth.$context).internalAdapter.findUserById(payload.sub) : null;
-      },
+      secret: process.env.BARNACLE_MCP_SECRET!, // 32+ characters; keep it stable
+      accessTokenTtl: 3600, // optional, seconds; default 1 hour
+      refreshTokenTtl: 2592000, // optional, seconds; default 30 days
     },
   },
 });
 ```
 
-`verifyToken(token, { resource, request })` returns the user that the token was issued to, or `null`. It must refuse a token whose audience is not `resource`, the URL of the MCP server. When it returns `null` or throws, the answer is `401`. Barnacle then calls `canAccess(user, { session: undefined })`; when it refuses the user, the answer is `403`.
+MCP needs `baseUrl` and an identity provider with `refresh()`; without them, `createBarnacle` throws.
 
-A request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata="<origin><basePath>/.well-known/oauth-protected-resource"`. MCP clients read that protected resource metadata (RFC 9728) to find the authorization server. Barnacle also serves it at `/.well-known/oauth-protected-resource<basePath>/mcp` if your host routes that path to the handler.
+`canAccess(identity)` runs when the user allows a client and again at each token refresh, after the identity provider's `refresh(subject)`. A user who was removed from your app, or who `canAccess` now refuses, loses access within one access-token lifetime. Access tokens are opaque, and Barnacle stores only their hashes.
+
+Barnacle serves the OAuth endpoints under `<basePath>/oauth` and the protected resource metadata (RFC 9728) at `<basePath>/.well-known/oauth-protected-resource/mcp`. A request without a valid token gets `401` with `WWW-Authenticate: Bearer resource_metadata="…"`, which MCP clients follow. Some clients look for metadata at the root of your app (`/.well-known/oauth-protected-resource<basePath>/mcp` and `/.well-known/oauth-authorization-server<basePath>/oauth`): send `/.well-known/*` to the same handler, and it answers them.
+
+The OAuth server runs on Node only (it uses `oidc-provider`), not on edge runtimes.
 
 The server has one tool, `query`: `{ target, id?, params? }`. `target` is `observations`, `metrics`, `traces`, `trace`, `sessions`, `session`, or `users`. `params` holds the query parameters of that read endpoint; for `metrics` it is the metrics query object. The tool returns the endpoint's JSON.
 
@@ -432,7 +465,7 @@ This is a [Bun](https://bun.sh) workspace monorepo.
 | [`@barnacle/core`](https://github.com/isaacwasserman/barnacle/tree/main/packages/core) | The service (`.`), the typed client (`/client`), the in-process span exporter (`/otel`), and the SQL migrations (`/migrations/*`). |
 | [`@barnacle/drizzle`](https://github.com/isaacwasserman/barnacle/tree/main/packages/drizzle) | The Drizzle schema (`generateBarnacleSchema`). |
 | [`@barnacle/react`](https://github.com/isaacwasserman/barnacle/tree/main/packages/react) | The React viewer (`ObservabilityPortal`) and its stylesheet (`/styles.css`). |
-| [`apps/demo`](https://github.com/isaacwasserman/barnacle/tree/main/apps/demo) | A reference host: better-auth, bun:sqlite, and the viewer. Its tests send traces with the real Langfuse SDK. |
+| [`apps/demo`](https://github.com/isaacwasserman/barnacle/tree/main/apps/demo) | A reference host: better-auth, bun:sqlite, the viewer, and the MCP server. Its tests send traces with the real Langfuse SDK. |
 | [`apps/bench`](https://github.com/isaacwasserman/barnacle/tree/main/apps/bench) | Ingestion benchmark: AI SDK agents with mock models send traces through the Langfuse SDK to Barnacle on Postgres. |
 
 See [ROADMAP.md](https://github.com/isaacwasserman/barnacle/blob/main/ROADMAP.md) for planned work.

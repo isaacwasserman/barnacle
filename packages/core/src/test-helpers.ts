@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
+import type { Identity } from "futonic";
+import { session } from "futonic/identity";
 import { type BarnacleArgs, createBarnacle } from "./index.js";
-import type { AuthLike, BarnacleConfig } from "./types.js";
+import type { BarnacleConfig } from "./types.js";
 
 /** bun:sqlite does not set `stmt.reader`, which Kysely's SqliteDialect needs. */
 export function wrapBunSqlite(inner: Database): Database {
@@ -43,38 +45,42 @@ export const SQLITE_DDL = readFileSync(
 export const KEYS = { publicKey: "pk-lf-test", secretKey: "sk-lf-test" };
 export const MOUNT = "/api/observability";
 
-/**
- * Fake better-auth: the `x-test-user` header is the signed-in user id. Users
- * whose id starts with `unverified` have an unverified email.
- */
-export const fakeAuth = {
-	api: {
-		async getSession({ headers }: { headers: Headers }) {
-			const id = headers.get("x-test-user");
-			if (!id) return null;
-			return {
-				user: {
-					id,
-					email: `${id}@example.com`,
-					name: id,
-					emailVerified: !id.startsWith("unverified"),
-					role: id === "alice" ? "admin" : "member",
-				},
-				session: {
-					id: `session-${id}`,
-					userId: id,
-					expiresAt: new Date("2099-01-01T00:00:00.000Z"),
-				},
-			};
-		},
-	},
-} satisfies AuthLike;
+export const BASE_URL = `http://localhost${MOUNT}`;
+export const MCP_SECRET = "a-test-mcp-secret-of-at-least-32-chars";
 
-export function createTestService(
-	config: Partial<BarnacleConfig<typeof fakeAuth>> = {},
-) {
+function testIdentity(id: string): Identity {
+	return {
+		subject: id,
+		email: `${id}@example.com`,
+		name: id,
+		claims: {
+			emailVerified: !id.startsWith("unverified"),
+			role: id === "alice" ? "admin" : "member",
+		},
+	};
+}
+
+/**
+ * Fake host sign-in: the `x-test-user` header is the signed-in user id. Users
+ * whose id starts with `unverified` have an unverified email. `removed` users
+ * fail `refresh`.
+ */
+export function fakeIdentity(removed = new Set<string>()) {
+	return session({
+		identify: async (request) => {
+			const id = request.headers.get("x-test-user");
+			return id ? testIdentity(id) : null;
+		},
+		refresh: async (subject) =>
+			removed.has(subject) ? null : testIdentity(subject),
+		signInUrl: "http://localhost/login",
+	});
+}
+
+export function createTestService(config: Partial<BarnacleConfig> = {}) {
 	const inner = new Database(":memory:");
 	inner.exec(SQLITE_DDL);
+	const removedUsers = new Set<string>();
 	const service = createBarnacle({
 		database: {
 			connection: wrapBunSqlite(
@@ -82,11 +88,13 @@ export function createTestService(
 			) as unknown as BarnacleArgs["database"]["connection"],
 			provider: "sqlite",
 		},
-		config: { auth: fakeAuth, apiKey: KEYS, ...config },
+		baseUrl: BASE_URL,
+		identity: fakeIdentity(removedUsers),
+		config: { apiKey: KEYS, ...config },
 		logger: { info() {}, warn() {}, error() {}, debug() {} },
 	});
-	const handler = service.createHandler({ basePath: MOUNT });
-	return { service, handler, inner };
+	const handler = service.createHandler();
+	return { service, handler, inner, removedUsers };
 }
 
 export function basicAuth(keys = KEYS): string {

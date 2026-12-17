@@ -124,6 +124,7 @@ const responses: Record<string, unknown> = {
 };
 
 const realFetch = globalThis.fetch;
+let signedOut = false;
 beforeAll(() => {
 	globalThis.fetch = (async (input: RequestInfo | URL) => {
 		const url = new URL(
@@ -135,6 +136,9 @@ beforeAll(() => {
 			"http://localhost",
 		);
 		requests.push(url.pathname + url.search);
+		if (signedOut) {
+			return Response.json({ message: "Sign in" }, { status: 401 });
+		}
 		const body = responses[url.pathname];
 		return new Response(JSON.stringify(body ?? { message: "not found" }), {
 			status: body ? 200 : 404,
@@ -262,7 +266,7 @@ test("shows an alias with its target, metadata on hover, and its URL on click", 
 });
 
 test("the menu opens the MCP connection view only when the MCP server is on", async () => {
-	const metadataPath = "/api/obs/.well-known/oauth-protected-resource";
+	const metadataPath = "/api/obs/.well-known/oauth-protected-resource/mcp";
 	const mcpUrl = "http://localhost/api/obs/mcp";
 	window.location.hash = "#/overview";
 	const container = document.createElement("div");
@@ -297,4 +301,24 @@ test("the menu opens the MCP connection view only when the MCP server is on", as
 	expect(container.textContent).toContain(mcpUrl);
 	await act(async () => second.unmount());
 	delete responses[metadataPath];
+});
+
+test("a signed-out user gets a link to the sign-in route", async () => {
+	signedOut = true;
+	window.location.hash = "#/overview";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs/" />),
+	);
+	await settle();
+	const link = [...container.querySelectorAll("a")].find(
+		(a) => a.textContent === "Sign in",
+	);
+	expect(link?.getAttribute("href")).toBe(
+		`/api/obs/signin?returnTo=${encodeURIComponent(window.location.href)}`,
+	);
+	await act(async () => root.unmount());
+	signedOut = false;
 });

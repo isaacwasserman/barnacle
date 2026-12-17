@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { APIError } from "better-call";
-import type { BarnacleConfig, SessionRecord, SessionUser } from "./types.js";
+import type { Identity } from "futonic";
+import type { BarnacleConfig, EndpointCtx } from "./types.js";
 
 function same(a: string, b: string): boolean {
 	const left = Buffer.from(a);
@@ -44,41 +45,37 @@ export const NO_ACCESS = "You do not have access to observability data";
 
 export async function canRead(
 	config: BarnacleConfig,
-	user: SessionUser,
-	session: SessionRecord | undefined,
+	identity: Identity,
 ): Promise<boolean> {
-	return !config.canAccess || config.canAccess(user, { session });
+	return !config.canAccess || config.canAccess(identity);
 }
 
-export type Reader =
-	| { kind: "apiKey" }
-	| { kind: "session"; user: SessionUser };
+export type Reader = { kind: "apiKey" } | { kind: "user"; identity: Identity };
 
 /**
- * Authorizes a read: the configured key pair, or a better-auth session that
+ * Authorizes a read: the configured key pair, or a signed-in user that
  * `canAccess` accepts. Throws 401 without either, and 403 when `canAccess`
  * refuses the user.
  */
 export async function requireReader(
-	config: BarnacleConfig,
+	svc: EndpointCtx,
 	headers: Headers,
 ): Promise<Reader> {
 	if (headers.get("authorization")?.toLowerCase().startsWith("basic ")) {
-		requireApiKey(config, headers);
+		requireApiKey(svc.config, headers);
 		return { kind: "apiKey" };
 	}
-	const session = await config.auth.api.getSession({ headers });
-	if (!session?.user?.id) {
+	const identity = await svc.identity();
+	if (!identity) {
 		throw new APIError("UNAUTHORIZED", {
 			message:
 				"Authentication required. Sign in, or send Authorization: Basic base64(publicKey:secretKey).",
 		});
 	}
-	const { user } = session;
-	if (!(await canRead(config, user, session.session))) {
+	if (!(await canRead(svc.config, identity))) {
 		throw new APIError("FORBIDDEN", { message: NO_ACCESS });
 	}
-	return { kind: "session", user };
+	return { kind: "user", identity };
 }
 
 export function headersOf(ctx: unknown): Headers {
