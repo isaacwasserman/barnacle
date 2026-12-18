@@ -1,5 +1,17 @@
 # @barnacle/react
 
+## 0.8.0
+
+### Minor Changes
+
+- 1092b9c: The portal has a new look: a rack of studio hardware, with brushed-metal panels, keys, knobs, switches, LEDs, and glass displays. A WebGL2 canvas gives the keys, knobs, and switches light and depth; without WebGL2 the portal uses CSS only.
+
+  Breaking for custom styles: the portal root is now `.barnacle-hw`, not `.barnacle`, and you change its colors and fonts with `--hw-*` variables. The `--bn-*` variables no longer change the portal. The `ObservabilityPortal` props do not change.
+
+### Patch Changes
+
+- @barnacle/core@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes
