@@ -79,7 +79,7 @@ jobs:
         id: changesets
         uses: changesets/action@v1
         with:
-          version: bun changeset version
+          version: bun run version
           publish: bun changeset publish
           title: "chore: version packages"
           commit: "chore: version packages"

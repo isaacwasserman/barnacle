@@ -12,6 +12,7 @@
 		"lint": "biome check packages/*/src apps/demo/src apps/demo/index.ts apps/bench/src",
 		"format": "biome format --write packages/*/src apps/demo/src apps/demo/index.ts apps/bench/src",
 		"bench": "bun run --cwd apps/bench bench",
+		"version": "changeset version && bun install --lockfile-only",
 		"check:exports": "bun run build && bun run --cwd packages/core check:exports && bun run --cwd packages/drizzle check:exports && bun run --cwd packages/react check:exports"
 	},
 	"devDependencies": {

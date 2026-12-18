@@ -1,5 +1,11 @@
 # @barnacle/core
 
+## 0.7.1
+
+### Patch Changes
+
+- 141ed06: Depend on futonic 0.4.2. The OAuth consent page now shows each scope one time.
+
 ## 0.7.0
 
 ### Minor Changes
