@@ -1,4 +1,5 @@
 import { createApp } from "./src/host/server";
+import gallery from "./src/ui/gallery.html";
 import ui from "./src/ui/index.html";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -44,13 +45,14 @@ for (const [target, alias, plan] of SAMPLE_USERS) {
 
 const server = Bun.serve({
 	port,
-	routes: { "/": ui },
+	routes: { "/": ui, "/gallery": gallery },
 	fetch: (request) => app.fetch(request),
 	development: process.env.NODE_ENV !== "production" && { hmr: true },
 });
 
 console.log(`Barnacle demo at ${server.url}`);
 console.log("  portal:    /");
+console.log("  gallery:   /gallery");
 console.log(`  langfuse:  LANGFUSE_BASE_URL=${baseURL}${app.mount}`);
 console.log(`  openapi:   ${app.mount}/reference`);
 console.log(`  mcp:       ${baseURL}${app.mount}/mcp`);

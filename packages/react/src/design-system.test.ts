@@ -31,7 +31,7 @@ const RULES: [string, RegExp][] = [
 	["icon library", /from "lucide-react"/],
 ];
 
-test("components use Barnacle tokens and pixel styling only", () => {
+test("components use Barnacle tokens and hardware classes only", () => {
 	const found: string[] = [];
 	for (const file of walk(import.meta.dir)) {
 		readFileSync(file, "utf8")
@@ -48,12 +48,15 @@ test("components use Barnacle tokens and pixel styling only", () => {
 	expect(found).toEqual([]);
 });
 
-test("every --bn-* token has a --color-* entry in theme.css", () => {
-	const vars = readFileSync(join(import.meta.dir, "theme-vars.css"), "utf8");
+test("the hardware skin sets every --bn-* token that theme.css maps", () => {
 	const theme = readFileSync(join(import.meta.dir, "theme.css"), "utf8");
+	const skin = readFileSync(
+		join(import.meta.dir, "hardware/hardware.css"),
+		"utf8",
+	);
 	const tokens = [
-		...new Set([...vars.matchAll(/--bn-([a-z-]+):/g)].map((m) => m[1])),
+		...new Set([...theme.matchAll(/var\(--bn-([a-z-]+)\)/g)].map((m) => m[1])),
 	];
-	const missing = tokens.filter((t) => !theme.includes(`var(--bn-${t})`));
+	const missing = tokens.filter((t) => !skin.includes(`--bn-${t}:`));
 	expect(missing).toEqual([]);
 });

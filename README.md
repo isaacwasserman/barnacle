@@ -11,7 +11,7 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 
 - **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel`; the tests use v6) at your app. Only the base URL and key pair change.
 - **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or a user who is signed in to the host.
-- **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It has its own pixel style and fonts, and it needs no Tailwind or theme setup in your app.
+- **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It looks like a rack of studio hardware, with its own fonts, and it needs no Tailwind or theme setup in your app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-dark.png">
@@ -249,13 +249,15 @@ export default function ObservabilityPage() {
 
 #### Styling
 
-The portal has its own look: a gray pixel style that does not change with your app's theme. Import its stylesheet once:
+The portal has its own look: a rack of studio hardware, with brushed-metal panels, keys, knobs, switches, LEDs, and glass displays. It does not change with your app's theme. Import its stylesheet once:
 
 ```ts
 import "@barnacle/react/styles.css";
 ```
 
-The stylesheet is precompiled, so your app does not need Tailwind. All of its rules apply only inside the portal's `.barnacle` root, and it does not change the rest of the page. It includes the portal's fonts (Sixtyfour, Atkinson Hyperlegible Next, and Red Hat Mono, each under the SIL Open Font License), so the portal makes no requests to font hosts.
+The stylesheet is precompiled, so your app does not need Tailwind. All of its rules apply only inside the portal's `.barnacle-hw` root, and it does not change the rest of the page. It includes the portal's fonts (Sixtyfour, Atkinson Hyperlegible Next, Red Hat Mono, DSEG7 Classic, and Doto, each under the SIL Open Font License), so the portal makes no requests to font hosts.
+
+The keys, knobs, and switches get their light and depth from a WebGL2 canvas. Without WebGL2, the portal draws them with CSS only. With `prefers-reduced-motion`, the portal does not animate.
 
 The portal has a dark theme and a light theme. By default it follows the system setting, and a switch in its header lets the user change the theme. The portal saves that choice in `localStorage`. To set the theme from your app, for example to follow your own theme setting, pass `theme`. The switch is then hidden:
 
@@ -263,16 +265,24 @@ The portal has a dark theme and a light theme. By default it follows the system 
 <ObservabilityPortal baseUrl="/api/observability" theme="light" />
 ```
 
-To change a color or a font, set a `--bn-*` variable. A `.barnacle` rule changes both themes; a `.barnacle[data-theme="light"]` or `.barnacle[data-theme="dark"]` rule changes one:
+To change a color or a font, set a `--hw-*` variable. A `.barnacle-hw` rule changes both themes; a `.barnacle-hw[data-theme="light"]` or `.barnacle-hw[data-theme="dark"]` rule changes one:
 
 ```css
-.barnacle {
-  --bn-ground: #10202a;
-  --bn-font-sans: "IBM Plex Sans", sans-serif;
+.barnacle-hw {
+  --hw-face: #2a3340;
+  --hw-font-silk: "IBM Plex Sans", sans-serif;
 }
 ```
 
-The variables are `--bn-ground`, `--bn-raise`, `--bn-sunk`, `--bn-line`, `--bn-line-strong`, `--bn-off`, `--bn-ink`, `--bn-ink-soft`, `--bn-dim`, `--bn-faint`, `--bn-volume`, `--bn-cost`, `--bn-warning`, `--bn-error`, `--bn-logo-body`, `--bn-logo-feather`, `--bn-logo-eye`, `--bn-logo-pupil`, `--bn-logo-shell`, `--bn-logo-shell-shade`, `--bn-logo-span`, `--bn-logo-span-alt`, `--bn-font-pixel`, `--bn-font-sans`, and `--bn-font-mono`.
+The main variables are:
+
+- Panels: `--hw-room`, `--hw-face`, `--hw-face-hi`, `--hw-face-lo`, `--hw-rail`, `--hw-seam`, `--hw-steel`, `--hw-steel-hi`, `--hw-steel-lo`.
+- Print on the panels: `--hw-silk`, `--hw-silk-dim`, `--hw-silk-accent`.
+- Glass displays: `--hw-glass`, `--hw-glass-hi`, `--hw-glass-row`, `--hw-glass-line`, `--hw-glass-ink`, `--hw-glass-dim`, `--hw-glow`, `--hw-lcd-bg`, `--hw-lcd-ink`.
+- Keys: `--hw-key-hi`, `--hw-key-lo`, `--hw-key-ink`.
+- LEDs: `--hw-led-green`, `--hw-led-amber`, `--hw-led-red`, `--hw-led-blue`.
+- Data colors: `--hw-volume`, `--hw-cost`, `--hw-warning`, `--hw-error`.
+- Fonts: `--hw-font-silk`, `--hw-font-mono`, `--hw-font-seg`, `--hw-font-dot`.
 
 ## Read API
 

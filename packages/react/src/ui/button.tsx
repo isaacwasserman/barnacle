@@ -1,38 +1,30 @@
-import { type VariantProps, cva } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "../lib/utils.js";
 
-export const buttonVariants = cva(
-	"inline-flex shrink-0 items-center justify-center gap-2 font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-40",
-	{
-		variants: {
-			variant: {
-				default: "frame frame-ink bg-ink text-ground hover:bg-ink-soft",
-				outline: "frame bg-raise text-ink hover:bg-off",
-				ghost: "text-dim hover:text-ink",
-			},
-			size: {
-				default: "h-9 px-4 text-sm",
-				sm: "h-8 px-3 text-sm",
-				xs: "h-6 px-2 text-xs",
-				icon: "size-8",
-			},
-		},
-		defaultVariants: { variant: "outline", size: "default" },
-	},
-);
-
+/**
+ * A hardware key. A ghost button is flat print, except an icon-only one: a
+ * flat icon does not read as something to press.
+ */
 export function Button({
 	className,
-	variant,
-	size,
+	variant = "outline",
+	size = "default",
 	type = "button",
 	...props
-}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants>) {
+}: React.ComponentProps<"button"> & {
+	variant?: "default" | "outline" | "ghost";
+	size?: "default" | "icon";
+}) {
+	const key = variant !== "ghost" || size === "icon";
 	return (
 		<button
 			type={type}
-			className={cn(buttonVariants({ variant, size, className }))}
+			data-gl={key ? "key" : undefined}
+			className={cn(
+				key ? "hw-button hw-silk" : "hw-ghost",
+				size === "icon" && "hw-icon-key",
+				className,
+			)}
 			{...props}
 		/>
 	);

@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 GlobalRegistrator.register({ url: "http://localhost/app" });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ObservabilityPortal } = await import("./portal.js");
+const { ObservabilityPortal } = await import("./hardware/portal.js");
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -206,10 +206,10 @@ test("the theme switch saves the choice, and a host theme hides it", async () =>
 		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
 	);
 	await settle();
-	const portal = () => container.querySelector(".barnacle");
+	const portal = () => container.querySelector(".barnacle-hw");
 	const toggle = () =>
 		container.querySelector<HTMLButtonElement>(
-			'button[aria-label^="Switch to"]',
+			'[role="switch"][aria-label="Theme"]',
 		);
 	const system = window.matchMedia("(prefers-color-scheme: light)").matches
 		? "light"
@@ -265,21 +265,25 @@ test("shows an alias with its target, metadata on hover, and its URL on click", 
 	await act(async () => root.unmount());
 });
 
-test("the menu opens the MCP connection view only when the MCP server is on", async () => {
+test("the MCP key opens the connection view only when the MCP server is on", async () => {
 	const metadataPath = "/api/obs/.well-known/oauth-protected-resource/mcp";
 	const mcpUrl = "http://localhost/api/obs/mcp";
 	window.location.hash = "#/overview";
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
-	const menuButton = () =>
-		container.querySelector<HTMLButtonElement>('button[aria-label="More"]');
+	const mcpKey = () =>
+		[
+			...container.querySelectorAll<HTMLButtonElement>(
+				'nav[aria-label="Observability sections"] button',
+			),
+		].find((b) => b.textContent?.includes("MCP"));
 
 	await act(async () =>
 		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
 	);
 	await settle();
-	expect(menuButton()).toBeNull();
+	expect(mcpKey()).toBeUndefined();
 	await act(async () => root.unmount());
 
 	responses[metadataPath] = { resource: mcpUrl };
@@ -288,16 +292,12 @@ test("the menu opens the MCP connection view only when the MCP server is on", as
 		second.render(<ObservabilityPortal baseUrl="/api/obs/" />),
 	);
 	await settle();
-	await act(async () => menuButton()?.click());
-	const item = container.querySelector<HTMLButtonElement>('[role="menuitem"]');
-	expect(item?.textContent).toBe("Connect MCP");
-	await act(async () => item?.click());
+	await act(async () => mcpKey()?.click());
 	await act(async () =>
 		window.dispatchEvent(new HashChangeEvent("hashchange")),
 	);
 	await settle();
 	expect(window.location.hash).toBe("#/connect");
-	expect(container.querySelector('[role="menu"]')).toBeNull();
 	expect(container.textContent).toContain(mcpUrl);
 	await act(async () => second.unmount());
 	delete responses[metadataPath];

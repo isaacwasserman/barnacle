@@ -1,0 +1,264 @@
+import { errorMessage, useAsync, useClient } from "../../lib/api.js";
+import { formatCost, formatDuration, formatNumber } from "../../lib/format.js";
+import { type OverviewData, loadOverview } from "../../lib/overview-data.js";
+import { fieldQuery, useNav } from "../../lib/portal-state.js";
+import { LedLadder } from "../led.js";
+import { Module } from "../module.js";
+import {
+	Readout,
+	Screen,
+	SignalState,
+	rowAction,
+	segCost,
+	segCount,
+	segDuration,
+} from "../parts.js";
+import { Spectrum } from "../spectrum.js";
+
+export function HwOverviewView() {
+	const client = useClient();
+	const { scope } = useNav();
+	const state = useAsync(
+		() => loadOverview(client, scope.from, scope.env),
+		JSON.stringify([scope.from, scope.env]),
+	);
+	if (state.error)
+		return (
+			<Module title="Overview">
+				<SignalState state="error" title="No signal" onRetry={state.reload}>
+					{errorMessage(state.error)}
+				</SignalState>
+			</Module>
+		);
+	if (state.data === undefined)
+		return (
+			<Module title="Overview">
+				<SignalState state="loading" title="Loading" />
+			</Module>
+		);
+	if (!state.data?.totals.traces)
+		return (
+			<Module title="Overview">
+				<SignalState state="empty" title="No traces">
+					Send traces with a Langfuse SDK, or turn the range knob to a longer
+					time range.
+				</SignalState>
+			</Module>
+		);
+	return <Overview data={state.data} />;
+}
+
+function Overview({ data }: { data: OverviewData }) {
+	const { go } = useNav();
+	const { totals } = data;
+	const errorRate = (totals.errors / totals.traces) * 100;
+	const models = [...data.models].sort((a, b) => b.totalCost - a.totalCost);
+	const maxModelCost = Math.max(0, ...models.map((m) => m.totalCost));
+	const rates = data.names.map((row) =>
+		row.traces ? (row.errors / row.traces) * 100 : 0,
+	);
+	const max = {
+		traces: Math.max(0, ...data.names.map((r) => r.traces)),
+		rate: Math.max(0, ...rates),
+		latency: Math.max(0, ...data.names.map((r) => r.avgLatencyMs ?? 0)),
+		cost: Math.max(0, ...data.names.map((r) => r.totalCost)),
+	};
+	const share = (value: number | null, of: number) =>
+		of && value ? value / of : 0;
+
+	return (
+		<div className="flex flex-col gap-2">
+			<Module title="Totals" ears>
+				<div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+					<Readout
+						label="Traces"
+						reading={segCount(totals.traces)}
+						hint={`${formatNumber(totals.observations)} observations`}
+					/>
+					<Readout
+						label="Errors"
+						reading={segCount(totals.errors)}
+						tint="red"
+						hint={`${errorRate.toFixed(1)}% of traces`}
+					/>
+					<Readout
+						label="Cost"
+						reading={segCost(totals.totalCost)}
+						tint="blue"
+					/>
+					<Readout
+						label="Tokens"
+						reading={segCount(totals.totalTokens)}
+						tint="green"
+						hint={`${formatNumber(totals.inputTokens, true)} in${totals.cachedTokens ? ` (${formatNumber(totals.cachedTokens, true)} cached)` : ""}, ${formatNumber(totals.outputTokens, true)} out`}
+					/>
+					<Readout
+						label="Duration p50"
+						reading={segDuration(totals.latencyP50Ms)}
+						hint={`p95 ${formatDuration(totals.latencyP95Ms)}`}
+					/>
+					<Readout
+						label="Users"
+						reading={segCount(totals.users)}
+						hint={`${formatNumber(totals.sessions)} sessions`}
+					/>
+				</div>
+			</Module>
+
+			<Module title="Activity" bodyClassName="pt-1">
+				<Spectrum days={data.daily} />
+			</Module>
+
+			<Module title="Trace names" ears>
+				<Screen bodyClassName="overflow-x-auto">
+					<table className="w-full min-w-[900px] table-fixed text-sm">
+						<colgroup>
+							<col className="w-56" />
+							<col />
+							<col />
+							<col />
+							<col />
+						</colgroup>
+						<thead>
+							<tr className="hw-glass-line border-b">
+								<th className="hw-th px-3 py-1.5">Name</th>
+								<th className="hw-th px-3 py-1.5">Traces</th>
+								<th className="hw-th px-3 py-1.5">Error rate</th>
+								<th className="hw-th px-3 py-1.5">Avg duration</th>
+								<th className="hw-th px-3 py-1.5">Cost</th>
+							</tr>
+						</thead>
+						<tbody>
+							{data.names.map((row, i) => {
+								const rate = rates[i] ?? 0;
+								return (
+									<tr
+										key={row.name}
+										className="hw-row hw-glass-line border-b last:border-b-0"
+										{...rowAction(() =>
+											go(["traces"], { q: fieldQuery("name", row.name) }),
+										)}
+									>
+										<td className="truncate px-3 py-2 font-medium">
+											{row.name}
+										</td>
+										<MeterCell
+											value={formatNumber(row.traces)}
+											level={share(row.traces, max.traces)}
+										/>
+										<MeterCell
+											value={`${rate.toFixed(1)}%`}
+											level={share(rate, max.rate)}
+											zones={[[0, "red"]]}
+											tone={
+												rate > 0 && rate === max.rate ? "hw-error" : undefined
+											}
+										/>
+										<MeterCell
+											value={formatDuration(row.avgLatencyMs)}
+											level={share(row.avgLatencyMs, max.latency)}
+											zones={[[0, "amber"]]}
+										/>
+										<MeterCell
+											value={formatCost(row.totalCost)}
+											level={share(row.totalCost, max.cost)}
+											zones={[[0, "blue"]]}
+											tone="hw-cost"
+										/>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</Screen>
+			</Module>
+
+			<Module title="Models">
+				{models.length ? (
+					<Screen bodyClassName="overflow-x-auto">
+						<table className="w-full min-w-[720px] text-sm">
+							<thead>
+								<tr className="hw-glass-line border-b">
+									<th className="hw-th px-3 py-1.5">Model</th>
+									<th className="hw-th px-3 py-1.5">Share of cost</th>
+									<th className="hw-th px-3 py-1.5 text-right">Generations</th>
+									<th className="hw-th px-3 py-1.5 text-right">Tokens in</th>
+									<th className="hw-th px-3 py-1.5 text-right">Tokens out</th>
+									<th className="hw-th px-3 py-1.5 text-right">Cost</th>
+								</tr>
+							</thead>
+							<tbody>
+								{models.map((row) => (
+									<tr
+										key={row.model}
+										className="hw-row hw-glass-line border-b last:border-b-0"
+										{...rowAction(() =>
+											go(["traces"], { q: fieldQuery("model", row.model) }),
+										)}
+									>
+										<td className="max-w-56 truncate px-3 py-1.5 font-mono text-xs">
+											{row.model}
+										</td>
+										<td className="w-[30%] px-3 py-1.5">
+											<LedLadder
+												value={share(row.totalCost, maxModelCost)}
+												segments={20}
+												zones={[[0, "blue"]]}
+												label={`${row.model} share of cost`}
+											/>
+										</td>
+										<td className="px-3 py-1.5 text-right">
+											{formatNumber(row.generations)}
+										</td>
+										<td className="px-3 py-1.5 text-right">
+											{formatNumber(row.inputTokens, true)}
+										</td>
+										<td className="px-3 py-1.5 text-right">
+											{row.outputTokens ? (
+												formatNumber(row.outputTokens, true)
+											) : (
+												<span className="hw-glass-dim">none</span>
+											)}
+										</td>
+										<td className="hw-cost px-3 py-1.5 text-right">
+											{formatCost(row.totalCost)}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</Screen>
+				) : (
+					<SignalState state="empty" title="No generations" />
+				)}
+			</Module>
+		</div>
+	);
+}
+
+function MeterCell({
+	value,
+	level,
+	zones,
+	tone,
+}: {
+	value: string;
+	level: number;
+	zones?: Parameters<typeof LedLadder>[0]["zones"];
+	tone?: string;
+}) {
+	return (
+		<td className="px-3 py-2">
+			<div className="flex items-center gap-3">
+				<LedLadder
+					value={level}
+					segments={16}
+					zones={zones ?? [[0, "green"]]}
+				/>
+				<span className={`w-16 flex-none text-right ${tone ?? ""}`}>
+					{value}
+				</span>
+			</div>
+		</td>
+	);
+}

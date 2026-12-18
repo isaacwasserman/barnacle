@@ -285,7 +285,6 @@ export function IoView({
 					<div className="flex items-center gap-1">
 						{open && typeof value === "object" ? (
 							<SegmentedTabs
-								size="sm"
 								value={mode}
 								onChange={setMode}
 								options={[
