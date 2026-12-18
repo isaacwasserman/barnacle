@@ -1,4 +1,3 @@
-import { Logo } from "../components/glyph.js";
 import { ClientContext, errorMessage } from "../lib/api.js";
 import {
 	NavContext,
@@ -9,8 +8,9 @@ import {
 } from "../lib/portal-state.js";
 import { type PortalTheme, usePortalTheme } from "../lib/theme.js";
 import { TIME_RANGES } from "../lib/time-range.js";
+import { cn } from "../lib/utils.js";
+import { BrandScreen } from "./brand-screen.js";
 import { Knob } from "./knob.js";
-import { Led } from "./led.js";
 import { Module } from "./module.js";
 import { PresetBrowser, Screen, SignalState } from "./parts.js";
 import { HardwareRoot } from "./root.js";
@@ -39,6 +39,9 @@ const RANGE_KNOB: { value: string; label: string }[] = TIME_RANGES.map((r) => ({
 	label: r.value === "all" ? "ALL" : r.value.toUpperCase(),
 }));
 
+/** Sections whose data follows the environment and the time range. */
+const SCOPED = new Set(["overview", "traces", "sessions", "users"]);
+
 function View({ mcpUrl }: { mcpUrl: string | undefined }) {
 	const { route } = useNav();
 	const [section, id] = route.path;
@@ -66,6 +69,7 @@ export function ObservabilityPortal({
 	const { theme, setTheme } = usePortalTheme(forcedTheme);
 	const { client, nav, environments, mcpUrl, status, section, signInUrl } =
 		usePortalState({ baseUrl, requestInit });
+	const filters = SCOPED.has(section) && nav.route.path.length <= 1;
 	const envOptions = [
 		{ value: "", label: "All" },
 		...(environments.data ?? []).map((env) => ({ value: env, label: env })),
@@ -75,73 +79,100 @@ export function ObservabilityPortal({
 		<ClientContext.Provider value={client}>
 			<NavContext.Provider value={nav}>
 				<HardwareRoot theme={theme} className={className}>
-					<div className="flex flex-col gap-2 p-2 sm:p-3">
-						<Module ears>
-							<header className="flex flex-wrap items-center gap-x-8 gap-y-4">
-								{title !== null ? (
-									<div className="flex items-center gap-3">
-										<Led on color="green" label="Power" />
-										<div className="hw-nameplate flex items-center gap-3">
-											<Logo size={3} />
-											<h1 className="hw-brand text-xl">{title}</h1>
+					<div className="flex flex-col gap-2 sm:p-2 md:p-3">
+						<div className="flex flex-col gap-2 lg:flex-row">
+							<Module ears className={filters ? "lg:flex-none" : "lg:flex-1"}>
+								{/* Below lg the brand screen fills its row. From lg the filters share the row, so until xl the keys sit under the brand screen to keep the header narrow. */}
+								<header
+									className={cn(
+										"grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3",
+										filters ? "xl:flex" : "lg:flex",
+									)}
+								>
+									{title !== null ? (
+										<BrandScreen
+											title={title}
+											active={section === "overview"}
+											onClick={() => nav.go(["overview"])}
+										/>
+									) : null}
+									<nav
+										className={cn(
+											"flex flex-wrap gap-2 max-lg:col-span-2",
+											title !== null && "row-start-2",
+										)}
+										aria-label="Observability sections"
+									>
+										{SECTIONS.filter(
+											// The brand screen is the way home when it shows.
+											({ id }) => title === null || id !== "overview",
+										).map(({ id, label }) => (
+											<PushButton
+												key={id}
+												led
+												ledColor="amber"
+												active={section === id}
+												aria-current={section === id ? "page" : undefined}
+												onClick={() => nav.go([id])}
+											>
+												{label}
+											</PushButton>
+										))}
+										{mcpUrl ? (
+											<PushButton
+												led
+												ledColor="blue"
+												active={section === "connect"}
+												aria-current={
+													section === "connect" ? "page" : undefined
+												}
+												onClick={() => nav.go(["connect"])}
+											>
+												MCP
+											</PushButton>
+										) : null}
+									</nav>
+									{forcedTheme ? null : (
+										<div className="col-start-2 row-start-1 ml-auto justify-self-end lg:row-span-2">
+											<Toggle
+												label="Theme"
+												on="Light"
+												off="Dark"
+												checked={theme === "light"}
+												onChange={(light) => setTheme(light ? "light" : "dark")}
+											/>
+										</div>
+									)}
+								</header>
+							</Module>
+							{filters ? (
+								<Module
+									title="Filters"
+									className="min-w-0 lg:flex-1"
+									bodyClassName="flex flex-1 items-center"
+								>
+									<div className="flex w-full items-center gap-x-8">
+										<PresetBrowser
+											className="flex-1"
+											label="Environment"
+											value={nav.scope.env}
+											options={envOptions}
+											onChange={(env) => nav.setScope({ env })}
+										/>
+										<div className="flex-none">
+											<Knob
+												label="Range"
+												size={38}
+												options={RANGE_KNOB}
+												value={nav.scope.range}
+												onChange={(range: string) => nav.setScope({ range })}
+												defaultValue="7d"
+											/>
 										</div>
 									</div>
-								) : null}
-								<nav
-									className="flex flex-wrap gap-2"
-									aria-label="Observability sections"
-								>
-									{SECTIONS.map(({ id, label }) => (
-										<PushButton
-											key={id}
-											led
-											ledColor="amber"
-											active={section === id}
-											aria-current={section === id ? "page" : undefined}
-											onClick={() => nav.go([id])}
-										>
-											{label}
-										</PushButton>
-									))}
-									{mcpUrl ? (
-										<PushButton
-											led
-											ledColor="blue"
-											active={section === "connect"}
-											aria-current={section === "connect" ? "page" : undefined}
-											onClick={() => nav.go(["connect"])}
-										>
-											MCP
-										</PushButton>
-									) : null}
-								</nav>
-								<div className="ml-auto flex flex-wrap items-center gap-x-7 gap-y-3">
-									<PresetBrowser
-										label="Environment"
-										value={nav.scope.env}
-										options={envOptions}
-										onChange={(env) => nav.setScope({ env })}
-									/>
-									<Knob
-										label="Range"
-										size={38}
-										options={RANGE_KNOB}
-										value={nav.scope.range}
-										onChange={(range: string) => nav.setScope({ range })}
-										defaultValue="7d"
-									/>
-									{forcedTheme ? null : (
-										<Toggle
-											label="Theme"
-											on="Light"
-											off="Dark"
-											checked={theme === "light"}
-											onChange={(light) => setTheme(light ? "light" : "dark")}
-										/>
-									)}
-								</div>
-							</header>
-						</Module>
+								</Module>
+							) : null}
+						</div>
 						{status === 401 || status === 403 ? (
 							<Module>
 								<SignalState

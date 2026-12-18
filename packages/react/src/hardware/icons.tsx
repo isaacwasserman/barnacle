@@ -56,3 +56,36 @@ export function SmoothGlyph({
 		</svg>
 	);
 }
+
+/** Solid 24×24 transport and sort marks. Text arrows like ◀ draw as emoji on iOS. */
+const KEY_PATHS = {
+	prev: "M17 5v14L6 12Z",
+	next: "M7 5v14l11-7Z",
+	first: "M19 5v14L9 12ZM5 5h2.5v14H5Z",
+	last: "M5 5v14l10-7Zm11.5 0H19v14h-2.5Z",
+	asc: "M12 6l7 11H5Z",
+	desc: "M12 18 5 7h14Z",
+} as const;
+
+export function KeyIcon({
+	name,
+	size = 10,
+	className,
+}: {
+	name: keyof typeof KEY_PATHS;
+	size?: number;
+	className?: string;
+}) {
+	return (
+		<svg
+			width={size}
+			height={size}
+			viewBox="0 0 24 24"
+			fill="currentColor"
+			className={cn("inline-block shrink-0", className)}
+			aria-hidden="true"
+		>
+			<path d={KEY_PATHS[name]} />
+		</svg>
+	);
+}

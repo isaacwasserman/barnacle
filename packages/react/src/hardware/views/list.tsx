@@ -11,23 +11,26 @@ export function MeterCell({
 	zones,
 	tone,
 	segments = 12,
+	className,
 }: {
 	value: string;
 	level: number;
 	zones?: Zones;
 	tone?: string;
 	segments?: number;
+	className?: string;
 }) {
 	return (
-		<td className="px-3 py-2">
-			<div className="flex items-center gap-3">
+		<td className={cn("px-3 py-2", className)}>
+			<div className="flex items-center justify-end gap-3">
 				<LedLadder
 					value={level}
 					segments={segments}
 					zones={zones ?? [[0, "green"]]}
+					className="max-sm:hidden"
 				/>
 				<span
-					className={cn("w-20 flex-none whitespace-nowrap text-right", tone)}
+					className={cn("flex-none whitespace-nowrap text-right sm:w-20", tone)}
 				>
 					{value}
 				</span>

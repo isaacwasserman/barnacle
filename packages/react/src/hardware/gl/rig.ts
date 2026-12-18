@@ -32,7 +32,7 @@ const COLORS = {
 
 type Vec3 = readonly [number, number, number];
 
-function parseColor(
+export function parseColor(
 	probe: CanvasRenderingContext2D,
 	value: string,
 ): Vec3 | null {

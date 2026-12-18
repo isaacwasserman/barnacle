@@ -20,6 +20,24 @@ function segmentText(value: string, cells: number) {
 	return "!".repeat(Math.max(0, cells - width)) + text;
 }
 
+/** Advance widths of DSEG7 Classic, in em. A dot takes no width. */
+const DIGIT_EM = 0.816;
+const COLON_EM = 0.2;
+/** The LCD's side padding and border, in px. */
+const LCD_INSET = 22;
+
+/**
+ * The font size: `size`, or less when the text would not fit the nearest
+ * `.hw-fit` container (or the viewport, when there is none).
+ */
+function fitSize(text: string, size: number) {
+	const colons = text.replace(/[^:]/g, "").length;
+	const em = text.replace(/[.:]/g, "").length * DIGIT_EM + colons * COLON_EM;
+	return em
+		? `min(${size}px, calc((100cqi - ${LCD_INSET}px) / ${em.toFixed(3)}))`
+		: size;
+}
+
 function segmentGhost(text: string) {
 	return text.replace(/[^.:]/g, "8");
 }
@@ -43,7 +61,7 @@ export function Lcd({
 				tint !== "amber" && `hw-lcd-${tint}`,
 				className,
 			)}
-			style={{ fontSize: size }}
+			style={{ fontSize: kind === "seg" ? fitSize(text, size) : size }}
 			role={label ? "img" : undefined}
 			aria-label={label ? `${label}: ${value}` : undefined}
 		>

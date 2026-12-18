@@ -78,28 +78,32 @@ export function HwUsersView() {
 						<Screen bodyClassName="overflow-x-auto">
 							<table
 								className={cn(
-									"w-full min-w-[1040px] table-fixed text-sm",
+									"w-full text-sm sm:min-w-[1040px] sm:table-fixed",
 									state.loading && "opacity-60",
 								)}
 							>
 								<colgroup>
 									<col />
-									<col className="w-36" />
-									<col className="w-64" />
-									<col className="w-24" />
-									<col className="w-20" />
-									<col className="w-56" />
-									<col className="w-64" />
+									<col className="sm:w-36" />
+									<col className="sm:w-64" />
+									<col className="sm:w-24" />
+									<col className="sm:w-20" />
+									<col className="sm:w-56" />
+									<col className="sm:w-64" />
 								</colgroup>
 								<thead>
 									<tr className="hw-glass-line border-b">
 										<Th>User</Th>
 										<Th>Last seen</Th>
-										<Th>Traces</Th>
-										<Th right>Sessions</Th>
-										<Th right>Errors</Th>
-										<Th>Tokens</Th>
-										<Th>Cost</Th>
+										<Th className="max-sm:text-right">Traces</Th>
+										<Th right className="max-sm:hidden">
+											Sessions
+										</Th>
+										<Th right className="max-sm:hidden">
+											Errors
+										</Th>
+										<Th className="max-sm:hidden">Tokens</Th>
+										<Th className="max-sm:hidden">Cost</Th>
 									</tr>
 								</thead>
 								<tbody>
@@ -111,7 +115,7 @@ export function HwUsersView() {
 												go(["traces"], { q: fieldQuery("user", u.id) }),
 											)}
 										>
-											<td className="px-3 py-1.5">
+											<td className="px-3 py-1.5 max-sm:w-full max-sm:max-w-0">
 												<div className="truncate font-medium">
 													<AliasText text={u.id} />
 												</div>
@@ -132,12 +136,12 @@ export function HwUsersView() {
 												value={formatNumber(u.traceCount)}
 												level={share(u.traceCount, max.traces)}
 											/>
-											<td className="px-3 py-1.5 text-right">
+											<td className="px-3 py-1.5 text-right max-sm:hidden">
 												{formatNumber(u.sessionCount)}
 											</td>
 											<td
 												className={cn(
-													"px-3 py-1.5 text-right",
+													"px-3 py-1.5 text-right max-sm:hidden",
 													u.errorCount ? "hw-error" : "hw-glass-dim",
 												)}
 											>
@@ -148,6 +152,7 @@ export function HwUsersView() {
 												level={share(u.totalTokens, max.tokens)}
 												zones={[[0, "amber"]]}
 												segments={10}
+												className="max-sm:hidden"
 											/>
 											<MeterCell
 												value={formatCost(u.totalCost)}
@@ -155,6 +160,7 @@ export function HwUsersView() {
 												zones={[[0, "blue"]]}
 												segments={10}
 												tone="hw-cost"
+												className="max-sm:hidden"
 											/>
 										</tr>
 									))}

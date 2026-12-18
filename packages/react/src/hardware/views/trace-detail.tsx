@@ -41,7 +41,6 @@ import {
 	segCount,
 	segDuration,
 } from "../parts.js";
-import { PushButton } from "../switch.js";
 
 const ROOT = "__trace__";
 const TRACK = 30;
@@ -476,11 +475,14 @@ function Arrangement({
 	);
 }
 
+/** A labelled value: label above it, or beside it on narrow screens. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<span className="hw-silk hw-glass-dim">{label}</span>
-			<span className="text-sm break-words">{children}</span>
+		<div className="flex min-w-0 flex-col gap-0.5 max-sm:flex-row max-sm:items-baseline max-sm:gap-2">
+			<span className="hw-silk hw-glass-dim max-sm:w-[5.75rem] max-sm:flex-none">
+				{label}
+			</span>
+			<span className="min-w-0 text-sm break-words">{children}</span>
 		</div>
 	);
 }
@@ -521,7 +523,7 @@ function ObservationInspector({
 				</h3>
 				<LevelLed level={o.level} />
 			</div>
-			<div className="hw-glass-line grid grid-cols-2 gap-x-5 gap-y-3 border-b p-3 sm:grid-cols-3">
+			<div className="hw-glass-line grid grid-cols-1 gap-x-5 gap-y-2 border-b p-3 sm:grid-cols-3 sm:gap-y-3">
 				{o.model ? <Field label="Model">{o.model}</Field> : null}
 				{params ? (
 					<Field label="Parameters">
@@ -620,11 +622,10 @@ export function HwTraceDetailView({ id }: { id: string }) {
 	const panel = useStoredWidth("barnacle-inspector-width", 460);
 	const select = (obs: string) =>
 		go(["traces", id], { obs: obs === ROOT ? null : obs }, true);
-	const back = <PushButton onClick={() => go(["traces"])}>◀ Traces</PushButton>;
 
 	if (state.error)
 		return (
-			<Module meta={back}>
+			<Module>
 				{statusOf(state.error) === 404 ? (
 					<SignalState state="empty" title="Not found">
 						It may still be arriving. Spans can take a few seconds to show.
@@ -639,7 +640,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 	const trace = state.data;
 	if (!trace)
 		return (
-			<Module meta={back}>
+			<Module>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -651,13 +652,12 @@ export function HwTraceDetailView({ id }: { id: string }) {
 			<div className="flex flex-col gap-2">
 				<Module ears>
 					<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-						{back}
 						<NamePlate level={trace.level} className="min-w-48 flex-1">
 							<h1 className="inline">
 								{trace.name ? <AliasText text={trace.name} /> : "Trace"}
 							</h1>
 						</NamePlate>
-						<div className="ml-auto flex items-center gap-2">
+						<div className="ml-auto flex items-center gap-2 max-sm:ml-0">
 							<span className="hw-silk hw-silk-dim">Length</span>
 							<Lcd
 								value={clock(trace.latencyMs ?? 0)}
@@ -692,7 +692,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 					</div>
 					<Screen
 						className="mt-5"
-						bodyClassName="grid grid-cols-2 gap-x-6 gap-y-3 p-3 md:grid-cols-4"
+						bodyClassName="grid grid-cols-1 gap-x-6 gap-y-2 p-3 sm:grid-cols-2 sm:gap-y-3 md:grid-cols-4"
 					>
 						<Field label="Start">{formatDateTime(trace.timestamp)}</Field>
 						<Field label="Environment">{trace.environment}</Field>

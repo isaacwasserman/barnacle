@@ -11,6 +11,7 @@ import {
 } from "../../lib/format.js";
 import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { cn } from "../../lib/utils.js";
+import { KeyIcon } from "../icons.js";
 import { Led, LedLadder } from "../led.js";
 import { Module } from "../module.js";
 import {
@@ -70,7 +71,7 @@ function SortHead({
 				<Led on={active} color="blue" size={5} />
 				{label}
 				{active ? (
-					<span aria-hidden="true">{order === "asc" ? "▲" : "▼"}</span>
+					<KeyIcon name={order === "asc" ? "asc" : "desc"} size={8} />
 				) : null}
 			</button>
 		</th>
@@ -166,18 +167,18 @@ export function HwTracesView() {
 						<Screen bodyClassName="overflow-x-auto">
 							<table
 								className={cn(
-									"w-full min-w-[1080px] table-fixed text-sm",
+									"w-full text-sm sm:min-w-[1080px] sm:table-fixed",
 									state.loading && "opacity-60",
 								)}
 							>
 								<colgroup>
 									<col className="w-9" />
 									<col />
-									<col className="w-52" />
-									<col className="w-32" />
-									<col className="w-44" />
-									<col className="w-20" />
-									<col className="w-44" />
+									<col className="sm:w-52" />
+									<col className="sm:w-32" />
+									<col className="sm:w-44" />
+									<col className="sm:w-20" />
+									<col className="sm:w-44" />
 								</colgroup>
 								<thead>
 									<tr className="hw-glass-line border-b">
@@ -185,7 +186,9 @@ export function HwTracesView() {
 											<span className="sr-only">Level</span>
 										</th>
 										<th className="hw-th px-3 py-1.5">Trace</th>
-										<th className="hw-th px-3 py-1.5">User · session</th>
+										<th className="hw-th px-3 py-1.5 max-sm:hidden">
+											User · session
+										</th>
 										<SortHead
 											label="Time"
 											column="timestamp"
@@ -199,6 +202,7 @@ export function HwTracesView() {
 											sort={sort}
 											order={order}
 											onSort={onSort}
+											className="max-sm:hidden"
 										/>
 										<SortHead
 											label="Tokens"
@@ -206,7 +210,7 @@ export function HwTracesView() {
 											sort={sort}
 											order={order}
 											onSort={onSort}
-											className="text-right"
+											className="text-right max-sm:hidden"
 										/>
 										<SortHead
 											label="Cost"
@@ -214,6 +218,7 @@ export function HwTracesView() {
 											sort={sort}
 											order={order}
 											onSort={onSort}
+											className="max-sm:hidden"
 										/>
 									</tr>
 								</thead>
@@ -243,7 +248,7 @@ export function HwTracesView() {
 													/>
 												</span>
 											</td>
-											<td className="overflow-hidden px-3 py-1.5">
+											<td className="overflow-hidden px-3 py-1.5 max-sm:w-full max-sm:max-w-0">
 												<div className="flex min-w-0 items-center gap-2">
 													<span
 														className="hw-glow-text shrink-0 truncate font-medium"
@@ -260,7 +265,7 @@ export function HwTracesView() {
 														onSelect={(tag) =>
 															addFilter(fieldQuery("tag", tag))
 														}
-														className="min-w-0 flex-nowrap overflow-hidden"
+														className="min-w-0 flex-nowrap overflow-hidden max-sm:hidden"
 													/>
 												</div>
 												<div
@@ -290,7 +295,7 @@ export function HwTracesView() {
 													</span>
 												</div>
 											</td>
-											<td className="overflow-hidden px-3 py-1.5">
+											<td className="overflow-hidden px-3 py-1.5 max-sm:hidden">
 												{trace.userId ? (
 													<button
 														type="button"
@@ -330,10 +335,11 @@ export function HwTracesView() {
 												value={formatDuration(trace.latencyMs)}
 												level={share(trace.latencyMs, max.latency)}
 												color="amber"
+												className="max-sm:hidden"
 											/>
 											<td
 												className={cn(
-													"px-3 py-1.5 text-right",
+													"px-3 py-1.5 text-right max-sm:hidden",
 													!trace.totalTokens && "hw-glass-dim",
 												)}
 											>
@@ -344,6 +350,7 @@ export function HwTracesView() {
 												level={share(trace.totalCost, max.cost)}
 												color="blue"
 												tone={trace.totalCost ? "hw-cost" : "hw-glass-dim"}
+												className="max-sm:hidden"
 											/>
 										</tr>
 									))}
@@ -387,14 +394,16 @@ function MeterCell({
 	level,
 	color,
 	tone,
+	className,
 }: {
 	value: string;
 	level: number;
 	color: "amber" | "blue";
 	tone?: string;
+	className?: string;
 }) {
 	return (
-		<td className="px-3 py-1.5">
+		<td className={cn("px-3 py-1.5", className)}>
 			<div className="flex items-center gap-2.5">
 				<LedLadder
 					value={level}

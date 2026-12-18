@@ -303,6 +303,44 @@ test("the MCP key opens the connection view only when the MCP server is on", asy
 	delete responses[metadataPath];
 });
 
+test("the brand screen replaces the Overview key and leads home", async () => {
+	window.location.hash = "#/traces";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	const keys = () =>
+		[
+			...container.querySelectorAll<HTMLButtonElement>(
+				'nav[aria-label="Observability sections"] button',
+			),
+		].map((b) => b.textContent);
+	const screen = () => container.querySelector<HTMLButtonElement>("h1 button");
+
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs/" />),
+	);
+	await settle();
+	expect(keys()).not.toContain("Overview");
+	expect(screen()?.getAttribute("aria-current")).toBeNull();
+	await act(async () => screen()?.click());
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(window.location.hash).toBe("#/overview");
+	expect(screen()?.getAttribute("aria-current")).toBe("page");
+	await act(async () => root.unmount());
+
+	const untitled = createRoot(container);
+	await act(async () =>
+		untitled.render(<ObservabilityPortal baseUrl="/api/obs/" title={null} />),
+	);
+	await settle();
+	expect(screen()).toBeNull();
+	expect(keys()).toContain("Overview");
+	await act(async () => untitled.unmount());
+});
+
 test("a signed-out user gets a link to the sign-in route", async () => {
 	signedOut = true;
 	window.location.hash = "#/overview";

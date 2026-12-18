@@ -78,26 +78,30 @@ export function HwSessionsView() {
 						<Screen bodyClassName="overflow-x-auto">
 							<table
 								className={cn(
-									"w-full min-w-[960px] table-fixed text-sm",
+									"w-full text-sm sm:min-w-[960px] sm:table-fixed",
 									state.loading && "opacity-60",
 								)}
 							>
 								<colgroup>
 									<col />
-									<col className="w-36" />
-									<col className="w-64" />
-									<col className="w-24" />
-									<col className="w-20" />
-									<col className="w-64" />
+									<col className="sm:w-36" />
+									<col className="sm:w-64" />
+									<col className="sm:w-24" />
+									<col className="sm:w-20" />
+									<col className="sm:w-64" />
 								</colgroup>
 								<thead>
 									<tr className="hw-glass-line border-b">
 										<Th>Session</Th>
 										<Th>Last activity</Th>
-										<Th>Traces</Th>
-										<Th right>Duration</Th>
-										<Th right>Errors</Th>
-										<Th>Cost</Th>
+										<Th className="max-sm:text-right">Traces</Th>
+										<Th right className="max-sm:hidden">
+											Duration
+										</Th>
+										<Th right className="max-sm:hidden">
+											Errors
+										</Th>
+										<Th className="max-sm:hidden">Cost</Th>
 									</tr>
 								</thead>
 								<tbody>
@@ -107,7 +111,7 @@ export function HwSessionsView() {
 											className="hw-row hw-glass-line border-b last:border-b-0"
 											{...rowAction(() => go(["sessions", s.id]))}
 										>
-											<td className="px-3 py-1.5">
+											<td className="px-3 py-1.5 max-sm:w-full max-sm:max-w-0">
 												<div className="truncate font-mono text-xs">
 													<AliasText text={s.id} />
 												</div>
@@ -132,12 +136,12 @@ export function HwSessionsView() {
 												value={formatNumber(s.traceCount)}
 												level={share(s.traceCount, max.traces)}
 											/>
-											<td className="px-3 py-1.5 text-right whitespace-nowrap">
+											<td className="px-3 py-1.5 text-right whitespace-nowrap max-sm:hidden">
 												{formatDuration(s.durationMs)}
 											</td>
 											<td
 												className={cn(
-													"px-3 py-1.5 text-right",
+													"px-3 py-1.5 text-right max-sm:hidden",
 													s.errorCount ? "hw-error" : "hw-glass-dim",
 												)}
 											>
@@ -149,6 +153,7 @@ export function HwSessionsView() {
 												zones={[[0, "blue"]]}
 												segments={10}
 												tone="hw-cost"
+												className="max-sm:hidden"
 											/>
 										</tr>
 									))}
