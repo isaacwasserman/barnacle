@@ -38,3 +38,15 @@
 	font-display: swap;
 	src: url("./fonts/red-hat-mono-latin-500-normal.woff2") format("woff2");
 }
+@font-face {
+	font-family: "DSEG7 Classic";
+	font-weight: 700;
+	font-display: block;
+	src: url("./fonts/dseg7-classic-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Doto";
+	font-weight: 700;
+	font-display: block;
+	src: url("./fonts/doto-latin-700-normal.woff2") format("woff2");
+}

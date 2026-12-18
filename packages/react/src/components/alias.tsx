@@ -8,6 +8,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { cn } from "../lib/utils.js";
 
 type Aliases = { byTarget: Map<string, Alias>; pattern: RegExp | null };
 
@@ -90,17 +91,13 @@ export function AliasLink({ alias }: { alias: Alias }) {
 				role={alias.url ? "link" : undefined}
 				tabIndex={alias.url ? 0 : undefined}
 				title={alias.url ?? undefined}
-				className={
-					alias.url
-						? "cursor-pointer underline underline-offset-2"
-						: "underline decoration-dotted underline-offset-2"
-				}
+				className={cn("hw-alias", alias.url && "cursor-pointer")}
 				onClick={open}
 				onKeyDown={(event) => event.key === "Enter" && open(event)}
 			>
 				{alias.alias}
 			</span>{" "}
-			<span className="text-dim">({alias.target})</span>
+			<span className="hw-alias-target">({alias.target})</span>
 			{anchor ? (
 				// pt-1 bridges the gap, so the card stays open while the pointer moves onto it.
 				<span
@@ -111,7 +108,7 @@ export function AliasLink({ alias }: { alias: Alias }) {
 				>
 					<span
 						role="tooltip"
-						className="frame block max-w-80 bg-raise px-3 py-2 text-xs text-ink"
+						className="hw-glass block max-w-80 px-3 py-2 text-xs"
 					>
 						<span className="mb-1 block font-medium">{alias.alias}</span>
 						{entries.map(([key, value]) => (

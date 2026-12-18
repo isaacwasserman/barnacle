@@ -1,3 +1,4 @@
+import { SmoothGlyph } from "../hardware/icons.js";
 import { cn } from "../lib/utils.js";
 
 /**
@@ -97,39 +98,17 @@ export function Glyph({
 	/** An accessible name. Without one the glyph is decorative. */
 	label?: string;
 }) {
-	const rows = GLYPHS[name];
-	const width = rows[0]?.length ?? 0;
 	return (
-		<svg
-			width={width * size}
-			height={rows.length * size}
-			viewBox={`0 0 ${width} ${rows.length}`}
-			shapeRendering="crispEdges"
-			className={cn("inline-block shrink-0", className)}
-			role={label ? "img" : undefined}
-			aria-label={label}
-			aria-hidden={label ? undefined : true}
-		>
-			{rows.flatMap((row, y) =>
-				[...row].map((pixel, x) =>
-					pixel === "." ? null : (
-						<rect
-							// biome-ignore lint/suspicious/noArrayIndexKey: pixels are static
-							key={`${x}-${y}`}
-							x={x}
-							y={y}
-							width={1}
-							height={1}
-							className={pixel === "b" ? "fill-ground" : "fill-current"}
-						/>
-					),
-				),
-			)}
-		</svg>
+		<SmoothGlyph
+			name={name}
+			height={GLYPHS[name].length * size}
+			className={className}
+			label={label}
+		/>
 	);
 }
 
-const LOGO = [
+export const LOGO = [
 	"..BBBBBB.....",
 	".....YYYYY...",
 	".......F.F.F.",

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
 	type ChatMessage,
 	type MessagePart,
@@ -34,25 +34,81 @@ function ToolCall({
 		call.args && typeof call.args === "object" && !Array.isArray(call.args)
 			? Object.entries(call.args)
 			: null;
+	const box = useRef<HTMLDivElement>(null);
+	const line = useRef<HTMLSpanElement>(null);
+	const [stacked, setStacked] = useState(false);
+	const argCount = args?.length ?? 0;
+	useLayoutEffect(() => {
+		const outer = box.current;
+		const probe = line.current;
+		if (!outer || !probe || !argCount) return;
+		const fit = () => setStacked(probe.offsetWidth > outer.clientWidth);
+		fit();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(fit);
+		observer.observe(outer);
+		return () => observer.disconnect();
+	}, [argCount]);
+
+	const name = <span className="text-volume">{call.name}</span>;
+	const value = (v: unknown) => (
+		<span className="text-ink-soft">
+			<AliasText text={preview(v)} />
+		</span>
+	);
+	const inline = (
+		<>
+			{name}
+			<span className="text-dim">(</span>
+			{args ? (
+				args.map(([key, v], i) => (
+					<span key={key}>
+						{i > 0 ? <span className="text-dim">, </span> : null}
+						<span className="text-dim">{key}: </span>
+						{value(v)}
+					</span>
+				))
+			) : call.args === undefined || call.args === null ? null : (
+				<span className="text-ink-soft">{preview(call.args)}</span>
+			)}
+			<span className="text-dim">)</span>
+		</>
+	);
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
-			<div className="font-mono text-[13px] leading-relaxed break-words">
-				<span className="text-volume">{call.name}</span>
-				<span className="text-dim">(</span>
-				{args ? (
-					args.map(([key, value], i) => (
-						<span key={key}>
-							{i > 0 ? <span className="text-dim">, </span> : null}
-							<span className="text-dim">{key}: </span>
-							<span className="text-ink-soft">
-								<AliasText text={preview(value)} />
-							</span>
-						</span>
-					))
-				) : call.args === undefined || call.args === null ? null : (
-					<span className="text-ink-soft">{preview(call.args)}</span>
+			<div
+				ref={box}
+				className="relative font-mono text-[13px] leading-relaxed break-words"
+			>
+				{/* Measures the one-line form; when it is wider than the box, each argument gets its own line. */}
+				<span
+					aria-hidden="true"
+					className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+				>
+					<span ref={line} className="whitespace-nowrap">
+						{inline}
+					</span>
+				</span>
+				{stacked && args ? (
+					<>
+						<div>
+							{name}
+							<span className="text-dim">(</span>
+						</div>
+						{args.map(([key, v], i) => (
+							<div key={key} className="pl-[2ch]">
+								<span className="text-dim">{key}: </span>
+								{value(v)}
+								{i < args.length - 1 ? (
+									<span className="text-dim">,</span>
+								) : null}
+							</div>
+						))}
+						<div className="text-dim">)</div>
+					</>
+				) : (
+					inline
 				)}
-				<span className="text-dim">)</span>
 			</div>
 			{result ? <ToolResult result={result} /> : null}
 		</div>
@@ -285,7 +341,6 @@ export function IoView({
 					<div className="flex items-center gap-1">
 						{open && typeof value === "object" ? (
 							<SegmentedTabs
-								size="sm"
 								value={mode}
 								onChange={setMode}
 								options={[

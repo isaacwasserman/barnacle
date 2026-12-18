@@ -120,6 +120,8 @@
       },
       "devDependencies": {
         "@fontsource/atkinson-hyperlegible-next": "5.3.1",
+        "@fontsource/doto": "5.3.1",
+        "@fontsource/dseg7-classic": "5.3.1",
         "@fontsource/red-hat-mono": "5.3.1",
         "@fontsource/sixtyfour": "5.3.1",
         "@happy-dom/global-registrator": "^20.10.6",
@@ -287,6 +289,10 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.27.7", "", { "os": "win32", "cpu": "x64" }, "sha512-56hiAJPhwQ1R4i+21FVF7V8kSD5zZTdHcVuRFMW0hn753vVfQN8xlx4uOPT4xoGH0Z/oVATuR82AiqSTDIpaHg=="],
 
     "@fontsource/atkinson-hyperlegible-next": ["@fontsource/atkinson-hyperlegible-next@5.3.1", "", {}, "sha512-1rns40sm/+KEdu4BfW71d5UTU/+VzuilnIyPSs/kWNl0hzJs43MPhzD9FlUopzNWK+zLOILcYFauymy8tLJN/A=="],
+
+    "@fontsource/doto": ["@fontsource/doto@5.3.1", "", {}, "sha512-BeNpIVeQrOGxua+n+3lzsZv7z+sgrJdLfjMy78kzuqD7dBe0gy0DBgAEbsGst3s3vozlKwVNfFN9EsUJtR6zlg=="],
+
+    "@fontsource/dseg7-classic": ["@fontsource/dseg7-classic@5.3.1", "", {}, "sha512-+MKOmxpG1dhwSSMYlel+FlWqlcRb26a6QTwToNWk6tm1/u8F1IFp6mTfx7SWZhdD6j+77rzPbKYfSSHWEn/7cA=="],
 
     "@fontsource/red-hat-mono": ["@fontsource/red-hat-mono@5.3.1", "", {}, "sha512-ewJJJjI17rLigzVLubUK46rE7zwArQRuklFFS5NC01lAk5OZ5r03krGSY1ijHLG/SBK76qottHSH/KKgN1Ej1Q=="],
 

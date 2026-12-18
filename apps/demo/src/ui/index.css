@@ -8,7 +8,15 @@ body {
 }
 
 .demo-portal {
-	min-height: 100vh;
+	min-height: 100dvh;
+}
+
+/* The page behind the portal shows when iOS bounces past the end, so it takes the rack room's color. */
+body:has(.barnacle-hw) {
+	background: #0c0c0d;
+}
+body:has(.barnacle-hw[data-theme="light"]) {
+	background: #26282c;
 }
 
 .demo-auth button {

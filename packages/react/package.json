@@ -12,9 +12,7 @@
 		},
 		"./styles.css": "./dist/styles.css"
 	},
-	"sideEffects": [
-		"*.css"
-	],
+	"sideEffects": ["*.css"],
 	"scripts": {
 		"build": "bun run scripts/build.ts",
 		"prepack": "cp ../../README.md README.md",
@@ -34,6 +32,8 @@
 	},
 	"devDependencies": {
 		"@fontsource/atkinson-hyperlegible-next": "5.3.1",
+		"@fontsource/doto": "5.3.1",
+		"@fontsource/dseg7-classic": "5.3.1",
 		"@fontsource/red-hat-mono": "5.3.1",
 		"@fontsource/sixtyfour": "5.3.1",
 		"@happy-dom/global-registrator": "^20.10.6",
@@ -47,10 +47,7 @@
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},
-	"files": [
-		"dist",
-		"README.md"
-	],
+	"files": ["dist", "README.md"],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/isaacwasserman/barnacle.git",

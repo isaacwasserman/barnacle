@@ -5,7 +5,6 @@ export function SegmentedTabs<T extends string>({
 	options,
 	onChange,
 	className,
-	size = "default",
 	label,
 }: {
 	value: T;
@@ -13,14 +12,13 @@ export function SegmentedTabs<T extends string>({
 	options: { value: T; label: React.ReactNode; title?: string }[];
 	onChange: (value: T) => void;
 	className?: string;
-	size?: "default" | "sm";
 	label?: string;
 }) {
 	return (
 		<div
 			role="tablist"
 			aria-label={label}
-			className={cn("inline-flex items-center gap-2", className)}
+			className={cn("hw-segment", className)}
 		>
 			{options.map((option) => (
 				<button
@@ -31,14 +29,9 @@ export function SegmentedTabs<T extends string>({
 					aria-label={option.title}
 					title={option.title}
 					onClick={() => onChange(option.value)}
-					className={cn(
-						"frame inline-flex items-center gap-1.5 whitespace-nowrap transition-colors",
-						size === "sm" ? "h-6 px-2 text-xs" : "h-8 px-3 text-sm",
-						option.title && "justify-center px-0 w-6",
-						option.value === value
-							? "frame-ink bg-ink text-ground"
-							: "bg-raise text-ink-soft hover:text-ink",
-					)}
+					data-gl="key"
+					data-gl-pressed={option.value === value ? "" : undefined}
+					className={cn("hw-button hw-silk", option.title && "hw-icon-key")}
 				>
 					{option.label}
 				</button>
