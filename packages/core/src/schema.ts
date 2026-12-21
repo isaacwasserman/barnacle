@@ -99,6 +99,36 @@ export const barnacleSchema = {
 			},
 			indexes: [{ columns: ["target"], unique: true }],
 		},
+		/**
+		 * Langfuse scores, such as user feedback. A score is on a trace (and
+		 * maybe one of its observations) or on a session. `value` holds NUMERIC
+		 * and BOOLEAN values; `stringValue` holds CATEGORICAL and TEXT values.
+		 */
+		scores: {
+			name: "scores",
+			columns: {
+				id: { type: "string", primaryKey: true },
+				traceId: { type: "string", optional: true },
+				observationId: { type: "string", optional: true },
+				sessionId: { type: "string", optional: true },
+				name: { type: "string" },
+				dataType: { type: "string" },
+				value: { type: "float", optional: true },
+				stringValue: { type: "string", optional: true },
+				comment: { type: "string", optional: true },
+				metadata: { type: "json", optional: true },
+				environment: { type: "string" },
+				source: { type: "string" },
+				timestamp: { type: "string" },
+				createdAt: { type: "string" },
+				updatedAt: { type: "string" },
+			},
+			indexes: [
+				{ columns: ["traceId"] },
+				{ columns: ["sessionId"] },
+				{ columns: ["timestamp", "id"] },
+			],
+		},
 	},
 } satisfies ServiceDBSchema;
 

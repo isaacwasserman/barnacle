@@ -60,11 +60,11 @@ export type ObservationsQuery = {
 
 type Cursor = { t: string; id: string };
 
-function encodeCursor(cursor: Cursor): string {
+export function encodeCursor(cursor: Cursor): string {
 	return Buffer.from(JSON.stringify(cursor)).toString("base64url");
 }
 
-function decodeCursor(raw: string): Cursor {
+export function decodeCursor(raw: string): Cursor {
 	try {
 		const value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
 		if (typeof value?.t === "string" && typeof value?.id === "string")
@@ -73,19 +73,32 @@ function decodeCursor(raw: string): Cursor {
 	return bad("Invalid cursor");
 }
 
-function list(value: string | undefined): string[] {
+export function list(value: string | undefined): string[] {
 	return (value ?? "")
 		.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean);
 }
 
-function parseLimit(raw: string | undefined): number {
+export function parseLimit(raw: string | undefined, max = MAX_LIMIT): number {
 	if (raw === undefined) return DEFAULT_LIMIT;
 	const n = Number(raw);
-	if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT)
-		bad(`limit must be an integer from 1 to ${MAX_LIMIT}`);
+	if (!Number.isInteger(n) || n < 1 || n > max)
+		bad(`limit must be an integer from 1 to ${max}`);
 	return n;
+}
+
+/** The comma-separated `fields` groups, or `defaults` when there are none. Throws 400 on an unknown group. */
+export function fieldGroups<G extends string>(
+	raw: string | undefined,
+	allowed: readonly G[],
+	defaults: G[] = [],
+): Set<G> {
+	const groups = list(raw).length ? list(raw) : defaults;
+	for (const g of groups)
+		if (!(allowed as readonly string[]).includes(g))
+			bad(`Unknown field group: ${g}`);
+	return new Set(groups as G[]);
 }
 
 /** The query parameters as filter conditions, in the same terms as `filter`. */
@@ -297,15 +310,7 @@ export async function listObservationsV2(
 		bad(
 			"parseIoAsJson is no longer supported. Parse input and output on the client.",
 		);
-	const groups = new Set(
-		(list(query.fields).length ? list(query.fields) : ["core", "basic"]).map(
-			(g) => {
-				if (!(FIELD_GROUPS as readonly string[]).includes(g))
-					bad(`Unknown field group: ${g}`);
-				return g as FieldGroup;
-			},
-		),
-	);
+	const groups = fieldGroups(query.fields, FIELD_GROUPS, ["core", "basic"]);
 	const expand = new Set(list(query.expandMetadata));
 	const limit = parseLimit(query.limit);
 	// As in Langfuse, a `filter` condition replaces the query parameter on the
