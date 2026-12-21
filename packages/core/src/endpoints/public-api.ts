@@ -3,6 +3,7 @@ import { z } from "zod";
 import { headersOf, requireApiKey } from "../auth.js";
 import { acceptSpans } from "../ingestion.js";
 import { parseOtlpExport } from "../otlp.js";
+import { createScores, deleteScore } from "../scores.js";
 import {
 	DEFAULT_MAX_INGESTION_BYTES,
 	type DefineBarnacleEndpoint,
@@ -145,5 +146,90 @@ export function createPublicApiEndpoints(
 		},
 	);
 
-	return { health, otelTraces };
+	/**
+	 * Langfuse score creation, for user feedback. An array is a batch, as the
+	 * current SDKs send it; one object is the older single-score form.
+	 */
+	const createScore = defineEndpoint(
+		"/api/public/scores",
+		{
+			method: "POST",
+			disableBody: true,
+			requireRequest: true,
+			metadata: {
+				openapi: {
+					tags: ["Scores"],
+					summary: "Create scores",
+					description:
+						"Langfuse-compatible. Send an array of scores: the answer is 202 when all are stored, or 207 with `accepted`, `rejected` and `errors`. One score object answers 200 with its `id`, or 400. A score is on a `traceId` (and optional `observationId`) or on a `sessionId`. A score with the `id` of a stored score replaces it. `datasetRunId`, `configId`, `queueId` and source `ANNOTATION` are not supported.",
+					security: [{ langfuseBasic: [] }],
+				},
+			},
+		},
+		async (ctx) => {
+			const {
+				context: { serviceCtx: svc },
+				request,
+			} = ctx as unknown as Ctx & { request: Request };
+			requireApiKey(svc.config, headersOf(ctx));
+			const text = await readLimited(
+				request,
+				svc.config.maxIngestionBytes ?? DEFAULT_MAX_INGESTION_BYTES,
+			);
+			let body: unknown;
+			try {
+				body = JSON.parse(text);
+			} catch {
+				return json({ message: "Body is not valid JSON" }, 400);
+			}
+			if (Array.isArray(body)) {
+				const { errors } = await createScores(svc.db, svc.dialect, body);
+				return errors.length
+					? json(
+							{
+								accepted: body.length - errors.length,
+								rejected: errors.length,
+								errors: errors.map((e) => ({
+									message: `scores[${e.index}]: ${e.message}`,
+								})),
+							},
+							207,
+						)
+					: json({ message: "Accepted" }, 202);
+			}
+			if (body === null || typeof body !== "object")
+				return json(
+					{ message: "Body must be a score or an array of scores" },
+					400,
+				);
+			const { ids, errors } = await createScores(svc.db, svc.dialect, [body]);
+			return errors[0]
+				? json({ message: errors[0].message }, 400)
+				: json({ id: ids[0] });
+		},
+	);
+
+	const deleteScoreById = defineEndpoint(
+		"/api/public/scores/:scoreId",
+		{
+			method: "DELETE",
+			metadata: {
+				openapi: {
+					tags: ["Scores"],
+					summary: "Delete a score",
+					security: [{ langfuseBasic: [] }],
+				},
+			},
+		},
+		async (ctx) => {
+			const { serviceCtx: svc } = (ctx as unknown as Ctx).context;
+			requireApiKey(svc.config, headersOf(ctx));
+			const { scoreId } = ctx.params as { scoreId: string };
+			if (!(await deleteScore(svc.db, scoreId)))
+				return json({ message: "Score not found" }, 404);
+			return new Response(null, { status: 204 });
+		},
+	);
+
+	return { health, otelTraces, createScore, deleteScoreById };
 }

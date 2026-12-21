@@ -1015,6 +1015,292 @@ describe("aliases", () => {
 	});
 });
 
+function scoreRequest(
+	handler: Handler,
+	method: string,
+	path: string,
+	body?: unknown,
+	auth: string | null = basicAuth(),
+) {
+	return handler.handle(
+		new Request(`http://localhost${MOUNT}${path}`, {
+			method,
+			headers: {
+				"content-type": "application/json",
+				...(auth ? { authorization: auth } : {}),
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+		}),
+	);
+}
+
+const postScores = (handler: Handler, body: unknown, auth?: string | null) =>
+	scoreRequest(handler, "POST", "/api/public/scores", body, auth);
+
+describe("scores", () => {
+	test("a batch is stored and listed in the Langfuse v3 shape", async () => {
+		const { handler } = createTestService();
+		const res = await postScores(handler, [
+			{
+				id: "s1",
+				traceId: T1,
+				name: "user-feedback",
+				value: 1,
+				dataType: "BOOLEAN",
+				comment: "Helpful",
+				timestamp: "2026-01-01T00:00:01Z",
+			},
+			{
+				id: "s2",
+				traceId: T1,
+				observationId: "1000000000000002",
+				name: "rating",
+				value: 4,
+				timestamp: "2026-01-01T00:00:02Z",
+			},
+			{
+				id: "s3",
+				sessionId: "session-1",
+				name: "mood",
+				value: "happy",
+				metadata: { channel: "web" },
+				environment: "staging",
+				timestamp: "2026-01-01T00:00:03Z",
+			},
+		]);
+		expect(res.status).toBe(202);
+		expect(await res.json()).toEqual({ message: "Accepted" });
+
+		const { status, body } = await read(
+			handler,
+			"/api/public/v3/scores?fields=details,subject,annotation",
+			"key",
+		);
+		expect(status).toBe(200);
+		expect(body.meta).toEqual({ limit: 50 });
+		expect(body.data).toHaveLength(3);
+		const [mood, rating, feedback] = body.data;
+		expect(feedback).toMatchObject({
+			id: "s1",
+			projectId: "barnacle",
+			name: "user-feedback",
+			value: true,
+			dataType: "BOOLEAN",
+			source: "API",
+			environment: "default",
+			timestamp: "2026-01-01T00:00:01.000Z",
+			comment: "Helpful",
+			configId: null,
+			metadata: {},
+			subject: { kind: "trace", id: T1 },
+			authorUserId: null,
+			queueId: null,
+		});
+		expect(rating).toMatchObject({
+			value: 4,
+			dataType: "NUMERIC",
+			subject: { kind: "observation", id: "1000000000000002", traceId: T1 },
+		});
+		expect(mood).toMatchObject({
+			value: "happy",
+			dataType: "CATEGORICAL",
+			environment: "staging",
+			metadata: { channel: "web" },
+			subject: { kind: "session", id: "session-1" },
+		});
+
+		const core = await read(handler, "/api/public/v3/scores?id=s1", "alice");
+		expect(Object.keys(core.body.data[0]).sort()).toEqual(
+			[
+				"createdAt",
+				"dataType",
+				"environment",
+				"id",
+				"name",
+				"projectId",
+				"source",
+				"timestamp",
+				"updatedAt",
+				"value",
+			].sort(),
+		);
+	});
+
+	test("a batch with invalid scores answers 207 and stores the valid ones", async () => {
+		const { handler } = createTestService();
+		const res = await postScores(handler, [
+			{ traceId: T1, name: "ok", value: 1 },
+			{ name: "no-subject", value: 1 },
+			{ traceId: T1, sessionId: "s", name: "both", value: 1 },
+			{ sessionId: "s", observationId: "o", name: "orphan", value: 1 },
+			{ traceId: T1, name: "flag", value: 2, dataType: "BOOLEAN" },
+			{ traceId: T1, name: "note", value: 3, dataType: "TEXT" },
+			{ traceId: T1, name: "configured", value: 1, configId: "c1" },
+			{ traceId: T1, name: "review", value: 1, source: "ANNOTATION" },
+			{ traceId: T1, name: "env", value: 1, environment: "langfuse-x" },
+		]);
+		expect(res.status).toBe(207);
+		const body = await res.json();
+		expect(body).toMatchObject({ accepted: 1, rejected: 8 });
+		expect(body.errors.map((e: any) => e.message)).toEqual([
+			"scores[1]: A score needs traceId or sessionId, but not both",
+			"scores[2]: A score needs traceId or sessionId, but not both",
+			"scores[3]: observationId needs traceId",
+			"scores[4]: A BOOLEAN value must be 0 or 1",
+			"scores[5]: A TEXT value must be a string",
+			"scores[6]: configId: Barnacle does not support score configs",
+			"scores[7]: source: Barnacle supports only source API",
+			expect.stringContaining("scores[8]: environment:"),
+		]);
+		const { body: listed } = await read(handler, "/api/public/v3/scores");
+		expect(listed.data.map((s: any) => s.name)).toEqual(["ok"]);
+	});
+
+	test("one score object answers with its id, or 400", async () => {
+		const { handler } = createTestService();
+		const res = await postScores(handler, {
+			traceId: T1,
+			name: "user-feedback",
+			value: 0,
+		});
+		expect(res.status).toBe(200);
+		const { id } = await res.json();
+		expect(id).toBeString();
+		const bad = await postScores(handler, { name: "x", value: 1 });
+		expect(bad.status).toBe(400);
+		expect((await bad.json()).message).toBe(
+			"A score needs traceId or sessionId, but not both",
+		);
+		expect((await postScores(handler, "text")).status).toBe(400);
+	});
+
+	test("a score sent again with its id replaces the stored score", async () => {
+		const { handler } = createTestService();
+		const score = { id: "s1", traceId: T1, name: "user-feedback" };
+		await postScores(handler, [{ ...score, value: 1, comment: "Good" }]);
+		await postScores(handler, [
+			{ ...score, value: -1, comment: "Wrong answer" },
+			{ ...score, value: 0 },
+		]);
+		const { body } = await read(
+			handler,
+			"/api/public/v3/scores?fields=details",
+		);
+		expect(body.data).toHaveLength(1);
+		expect(body.data[0]).toMatchObject({ value: 0, comment: null });
+	});
+
+	test("list filters, pages and validates its query", async () => {
+		const { handler } = createTestService();
+		await postScores(
+			handler,
+			Array.from({ length: 5 }, (_, i) => ({
+				id: `s${i}`,
+				traceId: i < 3 ? T1 : T2,
+				observationId: i === 0 ? "o1" : undefined,
+				name: i % 2 ? "rating" : "user-feedback",
+				value: i % 2 ? i : i % 4 ? 1 : 0,
+				dataType: i % 2 ? "NUMERIC" : "BOOLEAN",
+				timestamp: `2026-01-0${i + 1}T00:00:00Z`,
+			})),
+		);
+		const ids = async (query: string) => {
+			const { status, body } = await read(
+				handler,
+				`/api/public/v3/scores?${query}`,
+			);
+			expect(status).toBe(200);
+			return body.data.map((s: any) => s.id);
+		};
+		expect(await ids(`traceId=${T1}`)).toEqual(["s2", "s1", "s0"]);
+		expect(await ids(`traceId=${T1}&observationId=o1`)).toEqual(["s0"]);
+		expect(await ids("name=rating")).toEqual(["s3", "s1"]);
+		expect(await ids("dataType=boolean&value=true")).toEqual(["s2"]);
+		expect(await ids("dataType=NUMERIC&valueMin=2")).toEqual(["s3"]);
+		expect(
+			await ids(
+				"fromTimestamp=2026-01-02T00:00:00Z&toTimestamp=2026-01-04T00:00:00Z",
+			),
+		).toEqual(["s2", "s1"]);
+		expect(await ids("configId=c1")).toEqual([]);
+
+		const first = await read(handler, "/api/public/v3/scores?limit=2");
+		expect(first.body.data.map((s: any) => s.id)).toEqual(["s4", "s3"]);
+		const second = await read(
+			handler,
+			`/api/public/v3/scores?limit=2&cursor=${first.body.meta.cursor}`,
+		);
+		expect(second.body.data.map((s: any) => s.id)).toEqual(["s2", "s1"]);
+
+		for (const query of [
+			"limit=101",
+			"fields=everything",
+			"observationId=o1",
+			`sessionId=x&traceId=${T1}`,
+			"value=1",
+			"dataType=CATEGORICAL&valueMin=1",
+			"dataType=BOOLEAN&value=yes",
+			"cursor=nope",
+		]) {
+			const { status } = await read(handler, `/api/public/v3/scores?${query}`);
+			expect([query, status]).toEqual([query, 400]);
+		}
+	});
+
+	test("writes need the key pair; reads take the key pair or a signed-in user", async () => {
+		const { handler } = createTestService();
+		const score = [{ traceId: T1, name: "x", value: 1 }];
+		expect((await postScores(handler, score, null)).status).toBe(401);
+		expect((await read(handler, "/api/public/v3/scores", null)).status).toBe(
+			401,
+		);
+		expect((await read(handler, "/api/public/v3/scores", "bob")).status).toBe(
+			200,
+		);
+		expect(
+			(
+				await scoreRequest(
+					handler,
+					"DELETE",
+					"/api/public/scores/x",
+					undefined,
+					null,
+				)
+			).status,
+		).toBe(401);
+	});
+
+	test("delete removes a score, and answers 404 for an unknown id", async () => {
+		const { handler } = createTestService();
+		await postScores(handler, [{ id: "s1", traceId: T1, name: "x", value: 1 }]);
+		const del = () => scoreRequest(handler, "DELETE", "/api/public/scores/s1");
+		expect((await del()).status).toBe(204);
+		expect((await del()).status).toBe(404);
+		const { body } = await read(handler, "/api/public/v3/scores");
+		expect(body.data).toEqual([]);
+	});
+
+	test("deleteTracesBefore removes the scores of old traces and old session scores", async () => {
+		const { service, handler } = await seeded();
+		await postScores(handler, [
+			{ id: "old-trace", traceId: T1, name: "x", value: 1 },
+			{ id: "new-trace", traceId: T3, name: "x", value: 1 },
+			{
+				id: "old-session",
+				sessionId: "session-1",
+				name: "x",
+				value: 1,
+				timestamp: "2026-01-01T00:00:00Z",
+			},
+		]);
+		await service.serviceMethods.deleteTracesBefore({
+			before: new Date("2026-01-01T12:00:00Z"),
+		});
+		const { body } = await read(handler, "/api/public/v3/scores");
+		expect(body.data.map((s: any) => s.id)).toEqual(["new-trace"]);
+	});
+});
+
 describe("MCP", () => {
 	const RESOURCE = `${BASE_URL}/mcp`;
 	const METADATA = `${BASE_URL}/.well-known/oauth-protected-resource/mcp`;
