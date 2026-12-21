@@ -28,9 +28,12 @@ import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { cachedTokens, tickStep, traceTtft } from "../../lib/trace.js";
 import { type TreeNode, buildTree, flattenTree } from "../../lib/tree.js";
 import { cn } from "../../lib/utils.js";
+import { TypeIcon } from "../icons.js";
 import { Lcd } from "../lcd.js";
 import { Module } from "../module.js";
 import {
+	ColumnResizer,
+	Field,
 	LevelLed,
 	NamePlate,
 	Readout,
@@ -43,7 +46,7 @@ import {
 } from "../parts.js";
 import { PushButton } from "../switch.js";
 
-const ROOT = "__trace__";
+export const ROOT = "__trace__";
 const TRACK = 30;
 const HEADER = 260;
 const HEADER_MIN = 160;
@@ -87,7 +90,7 @@ function hiddenRows(roots: TreeNode[], collapsed: Set<string>) {
 	return out;
 }
 
-const CLIP_KIND: Record<string, string> = {
+export const CLIP_KIND: Record<string, string> = {
 	GENERATION: "gen",
 	TOOL: "tool",
 	EVENT: "event",
@@ -101,14 +104,17 @@ const CLIP_KIND: Record<string, string> = {
  * a shared timeline. Point at the timeline to move the playhead and read the
  * time at the cursor.
  */
-function Arrangement({
+export function Arrangement({
 	trace,
 	selected,
 	onSelect,
+	compact,
 }: {
 	trace: TraceDetail;
 	selected: string;
 	onSelect: (id: string) => void;
+	/** The narrowest track names, for a small space. */
+	compact?: boolean;
 }) {
 	const roots = useMemo(
 		() => buildTree(trace.observations),
@@ -123,16 +129,12 @@ function Arrangement({
 	);
 	const [motion, setMotion] = useState<Motion | null>(null);
 	const header = useStoredWidth("barnacle-track-header", HEADER);
-	const headerWidth = Math.min(HEADER_MAX, Math.max(HEADER_MIN, header.width));
-	const columns = `${headerWidth}px minmax(0,1fr) 72px`;
-	const area = useRef<HTMLDivElement>(null);
-	const [resizing, setResizing] = useState(false);
-	const headerFrom = (clientX: number) => {
-		const left = area.current?.getBoundingClientRect().left ?? 0;
-		return Math.round(
-			Math.min(HEADER_MAX, Math.max(HEADER_MIN, clientX - left)),
-		);
-	};
+	const headerWidth = compact
+		? 136
+		: Math.min(HEADER_MAX, Math.max(HEADER_MIN, header.width));
+	const track = compact ? 22 : TRACK;
+	const length = compact ? 60 : 72;
+	const columns = `${headerWidth}px minmax(0,1fr) ${length}px`;
 	const start = Date.parse(trace.timestamp);
 	const end = Math.max(
 		start + 1,
@@ -176,6 +178,8 @@ function Arrangement({
 		name: ReactNode;
 		kind: string;
 		type: string;
+		/** The observation type, for its icon; null on the trace. */
+		rawType: string | null;
 		level: Observation["level"];
 		from: number;
 		to: number;
@@ -189,6 +193,7 @@ function Arrangement({
 			name: trace.name ? <AliasText text={trace.name} /> : "Trace",
 			kind: "master",
 			type: "Trace",
+			rawType: null,
 			level: trace.level,
 			from: 0,
 			to: span,
@@ -204,6 +209,7 @@ function Arrangement({
 				name: o.name ?? shortId(o.id),
 				kind: CLIP_KIND[o.type] ?? "span",
 				type: typeLabel(o.type),
+				rawType: o.type,
 				level: o.level,
 				from,
 				to,
@@ -230,21 +236,22 @@ function Arrangement({
 		<Screen
 			title="Arrangement"
 			meta={
-				<span className="flex items-center gap-2">
-					<span className="hw-silk hw-glass-dim">Cursor</span>
-					<Lcd
-						value={clock(cursor ?? 0)}
-						size={13}
-						tint="blue"
-						label="Time at cursor"
-					/>
-				</span>
+				compact ? undefined : (
+					<span className="flex items-center gap-2">
+						<span className="hw-silk hw-glass-dim">Cursor</span>
+						<Lcd
+							value={clock(cursor ?? 0)}
+							size={13}
+							tint="blue"
+							label="Time at cursor"
+						/>
+					</span>
+				)
 			}
 			bodyClassName="overflow-x-auto"
 		>
 			<div
-				ref={area}
-				className="relative min-w-[760px]"
+				className={cn("relative", compact ? "min-w-[420px]" : "min-w-[760px]")}
 				onPointerMove={onPointerMove}
 				onPointerLeave={() => setCursor(null)}
 			>
@@ -264,7 +271,14 @@ function Arrangement({
 							</span>
 						))}
 					</div>
-					<span className="hw-th px-3 py-1.5 text-right">Length</span>
+					<span
+						className={cn(
+							"hw-th py-1.5 text-right",
+							compact ? "px-1.5" : "px-3",
+						)}
+					>
+						Length
+					</span>
 				</div>
 				<ul
 					aria-label="Observations"
@@ -302,7 +316,7 @@ function Arrangement({
 									className="hw-track-head flex min-w-0 items-center gap-1.5 pr-2"
 									style={
 										{
-											height: TRACK,
+											height: track,
 											paddingLeft: 8 + t.depth * 12,
 											"--depth": t.depth,
 										} as CSSProperties
@@ -331,6 +345,13 @@ function Arrangement({
 									) : (
 										<span className="w-4 flex-none" />
 									)}
+									{t.rawType ? (
+										<TypeIcon
+											type={t.rawType}
+											size={12}
+											className="hw-type-icon"
+										/>
+									) : null}
 									<button
 										type="button"
 										aria-current={isOn ? "true" : undefined}
@@ -340,11 +361,13 @@ function Arrangement({
 									>
 										{t.name}
 									</button>
-									<span className="hw-silk hw-glass-dim flex-none text-[8px]">
-										{t.type}
-									</span>
+									{compact ? null : (
+										<span className="hw-silk hw-glass-dim flex-none text-[8px]">
+											{t.type}
+										</span>
+									)}
 								</div>
-								<div className="relative" style={{ height: TRACK }}>
+								<div className="relative" style={{ height: track }}>
 									{ticks.map((tick) => (
 										<span
 											key={tick}
@@ -406,16 +429,31 @@ function Arrangement({
 													}}
 												/>
 											) : null}
-											<span className="relative block truncate px-1.5 text-[11px] leading-[24px]">
+											<span
+												className={cn(
+													"relative block truncate px-1.5 text-[11px]",
+													compact ? "leading-[14px]" : "leading-[24px]",
+												)}
+											>
+												{t.rawType ? (
+													<TypeIcon
+														type={t.rawType}
+														size={10}
+														className="mr-1 align-[-1px]"
+													/>
+												) : null}
 												{t.name}
 											</span>
 										</button>
 									)}
 								</div>
 								<span
-									className="hw-glass-dim flex items-center justify-end px-3 text-xs whitespace-nowrap"
+									className={cn(
+										"hw-glass-dim flex min-w-0 items-center justify-end overflow-hidden text-xs whitespace-nowrap",
+										compact ? "px-1.5" : "px-3",
+									)}
 									data-length=""
-									style={{ height: TRACK }}
+									style={{ height: track }}
 								>
 									{instant
 										? `@${formatDuration(t.from)}`
@@ -429,63 +467,28 @@ function Arrangement({
 					<span
 						className="hw-playhead pointer-events-none absolute inset-y-0"
 						style={{
-							left: `calc(${headerWidth}px + (100% - ${headerWidth + 72}px) * ${cursor / span})`,
+							left: `calc(${headerWidth}px + (100% - ${headerWidth + length}px) * ${cursor / span})`,
 						}}
 					/>
 				) : null}
-				<div
-					role="separator"
-					aria-orientation="vertical"
-					aria-label="Resize the track names"
-					aria-valuenow={headerWidth}
-					aria-valuemin={HEADER_MIN}
-					aria-valuemax={HEADER_MAX}
-					tabIndex={0}
-					className="hw-col-resize absolute inset-y-0"
-					data-active={resizing ? "" : undefined}
-					style={{ left: headerWidth - 4 }}
-					onPointerDown={(e) => {
-						e.currentTarget.setPointerCapture(e.pointerId);
-						setResizing(true);
-					}}
-					onPointerMove={(e) => {
-						if (resizing) header.setWidth(headerFrom(e.clientX));
-					}}
-					onPointerUp={(e) => {
-						if (!resizing) return;
-						setResizing(false);
-						header.commit(headerFrom(e.clientX));
-					}}
-					onDoubleClick={header.reset}
-					onKeyDown={(e) => {
-						if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-						e.preventDefault();
-						header.commit(
-							Math.min(
-								HEADER_MAX,
-								Math.max(
-									HEADER_MIN,
-									headerWidth + (e.key === "ArrowRight" ? 24 : -24),
-								),
-							),
-						);
-					}}
-				/>
+				{compact ? null : (
+					<ColumnResizer
+						label="Resize the track names"
+						width={headerWidth}
+						min={HEADER_MIN}
+						max={HEADER_MAX}
+						onChange={header.setWidth}
+						onCommit={header.commit}
+						onReset={header.reset}
+						style={{ left: headerWidth - 4 }}
+					/>
+				)}
 			</div>
 		</Screen>
 	);
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<span className="hw-silk hw-glass-dim">{label}</span>
-			<span className="text-sm break-words">{children}</span>
-		</div>
-	);
-}
-
-function ObservationInspector({
+export function ObservationInspector({
 	observation: o,
 }: { observation: Observation }) {
 	const params = o.modelParameters
@@ -591,7 +594,122 @@ function ObservationInspector({
 	);
 }
 
-function TraceInspector({ trace }: { trace: TraceDetail }) {
+/** The trace's readouts and fields: `open` goes to a view they link to. */
+export function TraceSummary({
+	trace,
+	open,
+	compact,
+}: {
+	trace: TraceDetail;
+	open: (path: string[], params?: Record<string, string>) => void;
+	/** Plain text in place of the readouts, in one dense panel. */
+	compact?: boolean;
+}) {
+	const ttft = traceTtft(trace);
+	return (
+		<>
+			{compact ? null : (
+				<div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+					<Readout
+						label="TTFT"
+						reading={segDuration(ttft)}
+						size={22}
+						tint="green"
+					/>
+					<Readout
+						label="Cost"
+						reading={segCost(trace.totalCost)}
+						size={22}
+						tint="blue"
+					/>
+					<Readout
+						label="Tokens in"
+						reading={segCount(trace.inputTokens)}
+						size={22}
+					/>
+					<Readout
+						label="Tokens out"
+						reading={segCount(trace.outputTokens)}
+						size={22}
+					/>
+				</div>
+			)}
+			<Screen
+				className={compact ? undefined : "mt-5"}
+				bodyClassName={
+					compact
+						? "grid grid-cols-2 gap-x-4 gap-y-2 p-2 sm:grid-cols-4"
+						: "grid grid-cols-2 gap-x-6 gap-y-3 p-3 md:grid-cols-4"
+				}
+			>
+				{compact ? (
+					<>
+						<Field label="Duration">{formatDuration(trace.latencyMs)}</Field>
+						<Field label="TTFT">{formatDuration(ttft)}</Field>
+						<Field label="Cost">
+							<span className="hw-cost">{formatCost(trace.totalCost)}</span>
+						</Field>
+						<Field label="Tokens">
+							{formatNumber(trace.inputTokens)} in,{" "}
+							{formatNumber(trace.outputTokens)} out
+						</Field>
+					</>
+				) : null}
+				<Field label="Start">{formatDateTime(trace.timestamp)}</Field>
+				<Field label="Environment">{trace.environment}</Field>
+				<Field label="User">
+					{trace.userId ? (
+						<button
+							type="button"
+							className="hw-glow-text"
+							onClick={() =>
+								open(["traces"], {
+									q: fieldQuery("user", trace.userId as string),
+								})
+							}
+						>
+							<AliasText text={trace.userId} />
+						</button>
+					) : (
+						"–"
+					)}
+				</Field>
+				<Field label="Session">
+					{trace.sessionId ? (
+						<button
+							type="button"
+							className="hw-glow-text"
+							onClick={() => open(["sessions", trace.sessionId as string])}
+						>
+							<AliasText text={trace.sessionId} />
+						</button>
+					) : (
+						"–"
+					)}
+				</Field>
+				<Field label="Trace id">
+					<span className="font-mono text-xs" title={trace.id}>
+						{compact ? shortId(trace.id) : trace.id}
+					</span>
+				</Field>
+				{trace.release ? <Field label="Release">{trace.release}</Field> : null}
+				{trace.version ? <Field label="Version">{trace.version}</Field> : null}
+				{trace.tags.length ? (
+					<Field label="Tags">
+						<TagChips
+							tags={trace.tags}
+							onSelect={(tag) =>
+								open(["traces"], { q: fieldQuery("tag", tag) })
+							}
+						/>
+					</Field>
+				) : null}
+			</Screen>
+		</>
+	);
+}
+
+export function TraceInspector({ trace }: { trace: TraceDetail }) {
 	return (
 		<Screen
 			title="Trace input and output"
@@ -644,8 +762,6 @@ export function HwTraceDetailView({ id }: { id: string }) {
 			</Module>
 		);
 	const observation = trace.observations.find((o) => o.id === selected);
-	const ttft = traceTtft(trace);
-
 	return (
 		<AliasProvider aliases={trace.aliases}>
 			<div className="flex flex-col gap-2">
@@ -666,86 +782,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 							/>
 						</div>
 					</div>
-					<div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
-						<Readout
-							label="TTFT"
-							reading={segDuration(ttft)}
-							size={22}
-							tint="green"
-						/>
-						<Readout
-							label="Cost"
-							reading={segCost(trace.totalCost)}
-							size={22}
-							tint="blue"
-						/>
-						<Readout
-							label="Tokens in"
-							reading={segCount(trace.inputTokens)}
-							size={22}
-						/>
-						<Readout
-							label="Tokens out"
-							reading={segCount(trace.outputTokens)}
-							size={22}
-						/>
-					</div>
-					<Screen
-						className="mt-5"
-						bodyClassName="grid grid-cols-2 gap-x-6 gap-y-3 p-3 md:grid-cols-4"
-					>
-						<Field label="Start">{formatDateTime(trace.timestamp)}</Field>
-						<Field label="Environment">{trace.environment}</Field>
-						<Field label="User">
-							{trace.userId ? (
-								<button
-									type="button"
-									className="hw-glow-text"
-									onClick={() =>
-										go(["traces"], {
-											q: fieldQuery("user", trace.userId as string),
-										})
-									}
-								>
-									<AliasText text={trace.userId} />
-								</button>
-							) : (
-								"–"
-							)}
-						</Field>
-						<Field label="Session">
-							{trace.sessionId ? (
-								<button
-									type="button"
-									className="hw-glow-text"
-									onClick={() => go(["sessions", trace.sessionId as string])}
-								>
-									<AliasText text={trace.sessionId} />
-								</button>
-							) : (
-								"–"
-							)}
-						</Field>
-						<Field label="Trace id">
-							<span className="font-mono text-xs">{trace.id}</span>
-						</Field>
-						{trace.release ? (
-							<Field label="Release">{trace.release}</Field>
-						) : null}
-						{trace.version ? (
-							<Field label="Version">{trace.version}</Field>
-						) : null}
-						{trace.tags.length ? (
-							<Field label="Tags">
-								<TagChips
-									tags={trace.tags}
-									onSelect={(tag) =>
-										go(["traces"], { q: fieldQuery("tag", tag) })
-									}
-								/>
-							</Field>
-						) : null}
-					</Screen>
+					<TraceSummary trace={trace} open={go} />
 				</Module>
 				<div
 					ref={split}

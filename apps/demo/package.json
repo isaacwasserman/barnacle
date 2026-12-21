@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "bun --hot ./index.ts",
 		"seed": "bun run scripts/seed.ts",
+		"simulate": "bun run scripts/simulate.ts",
 		"test": "bun test",
 		"typecheck": "tsc --noEmit"
 	},

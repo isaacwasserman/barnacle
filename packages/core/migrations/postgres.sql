@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS barnacle_traces (
 CREATE INDEX IF NOT EXISTS barnacle_traces_timestamp_idx ON barnacle_traces (timestamp);
 CREATE INDEX IF NOT EXISTS barnacle_traces_session_id_idx ON barnacle_traces (session_id);
 CREATE INDEX IF NOT EXISTS barnacle_traces_user_id_idx ON barnacle_traces (user_id);
+CREATE INDEX IF NOT EXISTS barnacle_traces_updated_at_idx ON barnacle_traces (updated_at);
 
 CREATE TABLE IF NOT EXISTS barnacle_observations (
   id text PRIMARY KEY NOT NULL,

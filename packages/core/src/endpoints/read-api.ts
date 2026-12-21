@@ -12,6 +12,7 @@ import { bad } from "../conditions.js";
 import {
 	sessionDetailSchema,
 	sessionSummarySchema,
+	toObservation,
 	toTraceDetail,
 	toTraceSummary,
 	toTraceWithIo,
@@ -20,14 +21,18 @@ import {
 	userSummarySchema,
 } from "../dto.js";
 import { traceSearch } from "../filter.js";
+import { limitsOf, readWithinBudget } from "../limits.js";
 import { parseMetricsQuery, runMetricsQuery } from "../metrics.js";
 import { PROJECT_ID, listObservationsV2 } from "../observations-api.js";
+import { readQuery } from "../read-budget.js";
 import { jsonArrayHas, likeEscape } from "../sql.js";
 import type {
 	DBTables,
 	Db,
 	DefineBarnacleEndpoint,
 	EndpointCtx,
+	ObservationRow,
+	TraceRow,
 } from "../types.js";
 
 type Ctx = { context: { serviceCtx: EndpointCtx } };
@@ -121,6 +126,41 @@ function costOrNull(value: unknown): number | null {
 const errorCount = (eb: TraceEb) =>
 	sql<number>`sum(case when ${eb.ref("traces.level")} = 'ERROR' then 1 else 0 end)`;
 const lastSeen = sql<string>`max(coalesce(${sql.ref("traces.endTime")}, ${sql.ref("traces.timestamp")}))`;
+/** The trace aggregates of a session or user. */
+const traceStats = (eb: TraceEb) =>
+	[
+		eb.fn.countAll<number>().as("traceCount"),
+		eb.fn.min("timestamp").as("firstSeen"),
+		lastSeen.as("lastSeen"),
+		eb.fn.sum<number>("totalTokens").as("totalTokens"),
+		sql<number | null>`sum(${eb.ref("totalCost")})`.as("totalCost"),
+		errorCount(eb).as("errorCount"),
+	] as const;
+
+function statsOf(
+	r: Record<
+		| "traceCount"
+		| "firstSeen"
+		| "lastSeen"
+		| "totalTokens"
+		| "totalCost"
+		| "errorCount",
+		unknown
+	>,
+) {
+	return {
+		traceCount: num(r.traceCount),
+		firstSeen: String(r.firstSeen),
+		lastSeen: String(r.lastSeen),
+		totalTokens: num(r.totalTokens),
+		totalCost: costOrNull(r.totalCost),
+		errorCount: num(r.errorCount),
+	};
+}
+
+const durationOf = (r: { firstSeen: unknown; lastSeen: unknown }) =>
+	Math.max(0, Date.parse(String(r.lastSeen)) - Date.parse(String(r.firstSeen)));
+
 const contains = (eb: TraceEb, column: "userId" | "sessionId", term: string) =>
 	eb(sql`lower(${eb.ref(column)})`, "like", `%${likeEscape(term)}%`);
 
@@ -169,6 +209,14 @@ async function userIdsBySession(db: Db, sessionIds: string[]) {
  * traces, sessions and users. A request authenticates with the Langfuse key
  * pair or with the host's signed-in user.
  */
+/** Keyset paging: the rows after `[at, id]` in `column`, then id, order. */
+function afterRow(column: string, row: [unknown, string] | undefined) {
+	if (!row) return sql<SqlBool>`1 = 1`;
+	const [at, id] = row;
+	const c = sql.ref(column);
+	return sql<SqlBool>`(${c} > ${at} or (${c} = ${at} and ${sql.ref("id")} > ${id}))`;
+}
+
 export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 	// biome-ignore lint/suspicious/noExplicitAny: passthrough over defineEndpoint's generic signature
 	const readEndpoint = ((path: any, options: any, handler: any) =>
@@ -186,8 +234,18 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				},
 			},
 			async (ctx: unknown) => {
-				await requireReader((ctx as Ctx).context.serviceCtx, headersOf(ctx));
-				return handler(ctx);
+				const svc = (ctx as Ctx).context.serviceCtx;
+				await requireReader(svc, headersOf(ctx));
+				// One connection per request: its queries run in order.
+				return readQuery(svc, (db) =>
+					handler({
+						...(ctx as Ctx),
+						context: {
+							...(ctx as Ctx).context,
+							serviceCtx: { ...svc, db },
+						},
+					}),
+				);
 			},
 		)) as unknown as DefineBarnacleEndpoint;
 
@@ -324,22 +382,20 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 						jsonArrayHas(dialect, sql.ref("traces.tags"), tag),
 					),
 				]);
-			const [rows, countRow] = await Promise.all([
-				db
-					.selectFrom("traces")
-					.selectAll()
-					.where(where)
-					.orderBy(column, direction)
-					.orderBy("id")
-					.limit(limit)
-					.offset(offset)
-					.execute(),
-				db
-					.selectFrom("traces")
-					.where(where)
-					.select((eb) => eb.fn.countAll<number>().as("count"))
-					.executeTakeFirst(),
-			]);
+			const rows = await db
+				.selectFrom("traces")
+				.selectAll()
+				.where(where)
+				.orderBy(column, direction)
+				.orderBy("id")
+				.limit(limit)
+				.offset(offset)
+				.execute();
+			const countRow = await db
+				.selectFrom("traces")
+				.where(where)
+				.select((eb) => eb.fn.countAll<number>().as("count"))
+				.executeTakeFirst();
 			return {
 				data: rows.map((row) => toTraceSummary(dialect, row)),
 				meta: metaOf(page, limit, num(countRow?.count)),
@@ -373,14 +429,23 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 				.executeTakeFirst();
 			if (!trace)
 				throw new APIError("NOT_FOUND", { message: "Trace not found" });
-			const observations = await db
-				.selectFrom("observations")
-				.selectAll()
-				.where("traceId", "=", id)
-				.orderBy("startTime", "asc")
-				.orderBy("id")
-				.execute();
-			const detail = toTraceDetail(dialect, trace, observations, []);
+			const limits = limitsOf(svcOf(ctx).config);
+			const read = await readWithinBudget({
+				limits,
+				max: limits.maxTraceObservations,
+				next: (after: ObservationRow | undefined, size) =>
+					db
+						.selectFrom("observations")
+						.selectAll()
+						.where("traceId", "=", id)
+						.where(afterRow("startTime", after && [after.startTime, after.id]))
+						.orderBy("startTime", "asc")
+						.orderBy("id")
+						.limit(size)
+						.execute(),
+				map: (row) => toObservation(dialect, row),
+			});
+			const detail = toTraceDetail(dialect, trace, read.items, [], read.more);
 			return { ...detail, aliases: await aliasesIn(db, dialect, detail) };
 		},
 	);
@@ -416,32 +481,22 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 							]
 						: []),
 				]);
-			const [rows, countRow] = await Promise.all([
-				db
-					.selectFrom("traces")
-					.where(where)
-					.select((eb) => [
-						"sessionId",
-						eb.fn.countAll<number>().as("traceCount"),
-						eb.fn.min("timestamp").as("firstSeen"),
-						lastSeen.as("lastSeen"),
-						eb.fn.sum<number>("totalTokens").as("totalTokens"),
-						sql<number | null>`sum(${eb.ref("totalCost")})`.as("totalCost"),
-						errorCount(eb).as("errorCount"),
-					])
-					.groupBy("sessionId")
-					.orderBy(lastSeen, "desc")
-					.limit(limit)
-					.offset(offset)
-					.execute(),
-				db
-					.selectFrom("traces")
-					.where(where)
-					.select(
-						sql<number>`count(distinct ${sql.ref("sessionId")})`.as("count"),
-					)
-					.executeTakeFirst(),
-			]);
+			const rows = await db
+				.selectFrom("traces")
+				.where(where)
+				.select((eb) => ["sessionId", ...traceStats(eb)])
+				.groupBy("sessionId")
+				.orderBy(lastSeen, "desc")
+				.limit(limit)
+				.offset(offset)
+				.execute();
+			const countRow = await db
+				.selectFrom("traces")
+				.where(where)
+				.select(
+					sql<number>`count(distinct ${sql.ref("sessionId")})`.as("count"),
+				)
+				.executeTakeFirst();
 			const users = await userIdsBySession(
 				db,
 				rows.map((r) => r.sessionId as string),
@@ -453,17 +508,9 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 			return {
 				data: rows.map((r) => ({
 					id: r.sessionId as string,
-					traceCount: num(r.traceCount),
 					userIds: users.get(r.sessionId as string) ?? [],
-					firstSeen: String(r.firstSeen),
-					lastSeen: String(r.lastSeen),
-					durationMs: Math.max(
-						0,
-						Date.parse(String(r.lastSeen)) - Date.parse(String(r.firstSeen)),
-					),
-					totalTokens: num(r.totalTokens),
-					totalCost: costOrNull(r.totalCost),
-					errorCount: num(r.errorCount),
+					...statsOf(r),
+					durationMs: durationOf(r),
 				})),
 				meta: metaOf(page, limit, num(countRow?.count)),
 				aliases,
@@ -483,40 +530,38 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 		async (ctx) => {
 			const { db, dialect } = svcOf(ctx);
 			const { id } = ctx.params as { id: string };
-			const rows = await db
+			const stats = await db
 				.selectFrom("traces")
-				.selectAll()
 				.where("sessionId", "=", id)
-				.orderBy("timestamp", "asc")
-				.limit(500)
-				.execute();
-			if (!rows.length)
+				.select(traceStats)
+				.executeTakeFirst();
+			if (!stats || !num(stats.traceCount))
 				throw new APIError("NOT_FOUND", { message: "Session not found" });
-			const traces = rows.map((row) => toTraceWithIo(dialect, row));
-			const firstSeen = traces[0]?.timestamp as string;
-			const last = traces
-				.map((t) => t.endTime ?? t.timestamp)
-				.sort()
-				.at(-1) as string;
-			const costs = traces
-				.map((t) => t.totalCost)
-				.filter((c): c is number => c !== null);
+			const limits = limitsOf(svcOf(ctx).config);
+			const read = await readWithinBudget({
+				limits,
+				max: limits.maxSessionTraces,
+				next: (after: TraceRow | undefined, size) =>
+					db
+						.selectFrom("traces")
+						.selectAll()
+						.where("sessionId", "=", id)
+						.where(afterRow("timestamp", after && [after.timestamp, after.id]))
+						.orderBy("timestamp", "asc")
+						.orderBy("id")
+						.limit(size)
+						.execute(),
+				map: (row) => toTraceWithIo(dialect, row),
+			});
+			const users = await userIdsBySession(db, [id]);
 			return {
 				id,
-				traceCount: traces.length,
-				userIds: [
-					...new Set(
-						traces.map((t) => t.userId).filter((u): u is string => !!u),
-					),
-				],
-				firstSeen,
-				lastSeen: last,
-				durationMs: Math.max(0, Date.parse(last) - Date.parse(firstSeen)),
-				totalTokens: traces.reduce((sum, t) => sum + t.totalTokens, 0),
-				totalCost: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
-				errorCount: traces.filter((t) => t.level === "ERROR").length,
-				traces,
-				aliases: await aliasesIn(db, dialect, traces),
+				userIds: users.get(id) ?? [],
+				...statsOf(stats),
+				durationMs: durationOf(stats),
+				traces: read.items,
+				tracesTruncated: read.more,
+				aliases: await aliasesIn(db, dialect, read.items),
 			};
 		},
 	);
@@ -545,43 +590,31 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 					eb("userId", "is not", null),
 					...(term ? [contains(eb, "userId", term)] : []),
 				]);
-			const [rows, countRow] = await Promise.all([
-				db
-					.selectFrom("traces")
-					.where(where)
-					.select((eb) => [
-						"userId",
-						eb.fn.countAll<number>().as("traceCount"),
-						sql<number>`count(distinct ${eb.ref("sessionId")})`.as(
-							"sessionCount",
-						),
-						eb.fn.min("timestamp").as("firstSeen"),
-						lastSeen.as("lastSeen"),
-						eb.fn.sum<number>("totalTokens").as("totalTokens"),
-						sql<number | null>`sum(${eb.ref("totalCost")})`.as("totalCost"),
-						errorCount(eb).as("errorCount"),
-					])
-					.groupBy("userId")
-					.orderBy(lastSeen, "desc")
-					.limit(limit)
-					.offset(offset)
-					.execute(),
-				db
-					.selectFrom("traces")
-					.where(where)
-					.select(sql<number>`count(distinct ${sql.ref("userId")})`.as("count"))
-					.executeTakeFirst(),
-			]);
+			const rows = await db
+				.selectFrom("traces")
+				.where(where)
+				.select((eb) => [
+					"userId",
+					...traceStats(eb),
+					sql<number>`count(distinct ${eb.ref("sessionId")})`.as(
+						"sessionCount",
+					),
+				])
+				.groupBy("userId")
+				.orderBy(lastSeen, "desc")
+				.limit(limit)
+				.offset(offset)
+				.execute();
+			const countRow = await db
+				.selectFrom("traces")
+				.where(where)
+				.select(sql<number>`count(distinct ${sql.ref("userId")})`.as("count"))
+				.executeTakeFirst();
 			return {
 				data: rows.map((r) => ({
 					id: r.userId as string,
-					traceCount: num(r.traceCount),
 					sessionCount: num(r.sessionCount),
-					firstSeen: String(r.firstSeen),
-					lastSeen: String(r.lastSeen),
-					totalTokens: num(r.totalTokens),
-					totalCost: costOrNull(r.totalCost),
-					errorCount: num(r.errorCount),
+					...statsOf(r),
 				})),
 				meta: metaOf(page, limit, num(countRow?.count)),
 				aliases: await aliasesOf(

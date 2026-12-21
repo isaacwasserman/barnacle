@@ -13,6 +13,8 @@ export type KnobStyle = "alu" | "bakelite" | "glass";
 
 type KnobBase = {
 	label: string;
+	/** Keeps the label for screen readers only. */
+	hideLabel?: boolean;
 	/** Knob diameter in px. The scale adds about 40% around it. */
 	size?: number;
 	look?: KnobStyle;
@@ -62,7 +64,14 @@ function arcPath(c: number, r: number, from: number, to: number) {
 }
 
 export function Knob<T extends string>(props: KnobProps<T>) {
-	const { label, size = 56, look = "alu", className, disabled } = props;
+	const {
+		label,
+		hideLabel,
+		size = 56,
+		look = "alu",
+		className,
+		disabled,
+	} = props;
 	const isSelector = props.options !== undefined;
 	const min = isSelector ? 0 : (props.min ?? 0);
 	const max = isSelector ? props.options.length - 1 : (props.max ?? 1);
@@ -270,7 +279,7 @@ export function Knob<T extends string>(props: KnobProps<T>) {
 					<div className="hw-knob-light" />
 				</div>
 			</div>
-			<span id={labelId} className="hw-silk">
+			<span id={labelId} className={cn("hw-silk", hideLabel && "sr-only")}>
 				{label}
 			</span>
 		</div>

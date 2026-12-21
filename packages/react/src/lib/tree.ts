@@ -1,8 +1,10 @@
 import type { Observation } from "@barnacle/core/client";
 
-export type TreeNode = {
-	observation: Observation;
-	children: TreeNode[];
+type Node = Pick<Observation, "id" | "parentObservationId" | "startTime">;
+
+export type TreeNode<O extends Node = Observation> = {
+	observation: O;
+	children: TreeNode<O>[];
 	depth: number;
 };
 
@@ -10,21 +12,21 @@ export type TreeNode = {
  * Builds the observation tree. An observation whose parent did not arrive is
  * a root. Siblings sort by start time.
  */
-export function buildTree(observations: Observation[]): TreeNode[] {
-	const nodes = new Map<string, TreeNode>();
+export function buildTree<O extends Node>(observations: O[]): TreeNode<O>[] {
+	const nodes = new Map<string, TreeNode<O>>();
 	for (const observation of observations)
 		nodes.set(observation.id, { observation, children: [], depth: 0 });
-	const roots: TreeNode[] = [];
+	const roots: TreeNode<O>[] = [];
 	for (const node of nodes.values()) {
 		const parentId = node.observation.parentObservationId;
 		const parent = parentId ? nodes.get(parentId) : undefined;
 		if (parent && parent !== node) parent.children.push(node);
 		else roots.push(node);
 	}
-	const byStart = (a: TreeNode, b: TreeNode) =>
+	const byStart = (a: TreeNode<O>, b: TreeNode<O>) =>
 		a.observation.startTime.localeCompare(b.observation.startTime) ||
 		a.observation.id.localeCompare(b.observation.id);
-	const visit = (list: TreeNode[], depth: number, seen: Set<string>) => {
+	const visit = (list: TreeNode<O>[], depth: number, seen: Set<string>) => {
 		list.sort(byStart);
 		for (const node of list) {
 			if (seen.has(node.observation.id)) continue;

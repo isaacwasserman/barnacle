@@ -6,13 +6,19 @@ import "./index.css";
 
 const authClient = createAuthClient({ baseURL: window.location.origin });
 
+const search = new URLSearchParams(window.location.search);
 /** Barnacle's `/signin` sends the browser here with the page to go back to. */
-const returnTo = new URLSearchParams(window.location.search).get("returnTo");
+const returnTo = search.get("returnTo");
+/** A demo link can fill the sign-in form: `?email=...&password=...`. */
+const prefill = {
+	email: search.get("email"),
+	password: search.get("password"),
+};
 
 function SignIn() {
-	const [mode, setMode] = useState<"in" | "up">("up");
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
+	const [mode, setMode] = useState<"in" | "up">(prefill.email ? "in" : "up");
+	const [email, setEmail] = useState(prefill.email ?? "");
+	const [password, setPassword] = useState(prefill.password ?? "");
 	const [error, setError] = useState<string | null>(null);
 
 	async function submit(event: React.FormEvent) {
@@ -27,6 +33,12 @@ function SignIn() {
 					})
 				: await authClient.signIn.email({ email, password });
 		if (result.error) setError(result.error.message ?? "Failed");
+		else if (prefill.email)
+			window.history.replaceState(
+				null,
+				"",
+				window.location.pathname + window.location.hash,
+			);
 	}
 
 	return (

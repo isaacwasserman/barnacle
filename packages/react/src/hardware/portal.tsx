@@ -9,6 +9,7 @@ import {
 } from "../lib/portal-state.js";
 import { type PortalTheme, usePortalTheme } from "../lib/theme.js";
 import { TIME_RANGES } from "../lib/time-range.js";
+import { cn } from "../lib/utils.js";
 import { Knob } from "./knob.js";
 import { Led } from "./led.js";
 import { Module } from "./module.js";
@@ -16,6 +17,7 @@ import { PresetBrowser, Screen, SignalState } from "./parts.js";
 import { HardwareRoot } from "./root.js";
 import { PushButton, Toggle } from "./switch.js";
 import { HwConnectView } from "./views/connect.js";
+import { HwLiveView } from "./views/live.js";
 import { HwOverviewView } from "./views/overview.js";
 import { HwSessionDetailView } from "./views/session-detail.js";
 import { HwSessionsView } from "./views/sessions.js";
@@ -39,9 +41,16 @@ const RANGE_KNOB: { value: string; label: string }[] = TIME_RANGES.map((r) => ({
 	label: r.value === "all" ? "ALL" : r.value.toUpperCase(),
 }));
 
-function View({ mcpUrl }: { mcpUrl: string | undefined }) {
+function View({
+	mcpUrl,
+	connection,
+}: {
+	mcpUrl: string | undefined;
+	connection: PortalProps;
+}) {
 	const { route } = useNav();
 	const [section, id] = route.path;
+	if (section === "timeline") return <HwLiveView connection={connection} />;
 	if (section === "connect" && mcpUrl) return <HwConnectView url={mcpUrl} />;
 	if (section === "traces" && id) return <HwTraceDetailView id={id} />;
 	if (section === "traces") return <HwTracesView />;
@@ -77,7 +86,7 @@ export function ObservabilityPortal({
 				<HardwareRoot theme={theme} className={className}>
 					<div className="flex flex-col gap-2 p-2 sm:p-3">
 						<Module ears>
-							<header className="flex flex-wrap items-center gap-x-8 gap-y-4">
+							<header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:flex sm:flex-wrap sm:gap-x-8">
 								{title !== null ? (
 									<div className="flex items-center gap-3">
 										<Led on color="green" label="Power" />
@@ -88,12 +97,13 @@ export function ObservabilityPortal({
 									</div>
 								) : null}
 								<nav
-									className="flex flex-wrap gap-2"
+									className="col-span-2 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap"
 									aria-label="Observability sections"
 								>
 									{SECTIONS.map(({ id, label }) => (
 										<PushButton
 											key={id}
+											className="w-full sm:w-auto"
 											led
 											ledColor="amber"
 											active={section === id}
@@ -105,6 +115,7 @@ export function ObservabilityPortal({
 									))}
 									{mcpUrl ? (
 										<PushButton
+											className="w-full sm:w-auto"
 											led
 											ledColor="blue"
 											active={section === "connect"}
@@ -115,29 +126,39 @@ export function ObservabilityPortal({
 										</PushButton>
 									) : null}
 								</nav>
-								<div className="ml-auto flex flex-wrap items-center gap-x-7 gap-y-3">
+								{/* On a phone the controls join the header grid: the theme switch sits beside the nameplate. */}
+								<div className="contents sm:ml-auto sm:flex sm:flex-wrap sm:items-center sm:gap-x-7 sm:gap-y-3">
 									<PresetBrowser
+										className={cn(
+											"min-w-0",
+											section === "timeline" && "col-span-2",
+										)}
 										label="Environment"
 										value={nav.scope.env}
 										options={envOptions}
 										onChange={(env) => nav.setScope({ env })}
 									/>
-									<Knob
-										label="Range"
-										size={38}
-										options={RANGE_KNOB}
-										value={nav.scope.range}
-										onChange={(range: string) => nav.setScope({ range })}
-										defaultValue="7d"
-									/>
-									{forcedTheme ? null : (
-										<Toggle
-											label="Theme"
-											on="Light"
-											off="Dark"
-											checked={theme === "light"}
-											onChange={(light) => setTheme(light ? "light" : "dark")}
+									{/* The timeline has its own time controls. */}
+									{section === "timeline" ? null : (
+										<Knob
+											label="Range"
+											size={38}
+											options={RANGE_KNOB}
+											value={nav.scope.range}
+											onChange={(range: string) => nav.setScope({ range })}
+											defaultValue="7d"
 										/>
+									)}
+									{forcedTheme ? null : (
+										<div className="col-start-2 row-start-1 justify-self-center">
+											<Toggle
+												label="Theme"
+												on="Light"
+												off="Dark"
+												checked={theme === "light"}
+												onChange={(light) => setTheme(light ? "light" : "dark")}
+											/>
+										</div>
 									)}
 								</div>
 							</header>
@@ -170,7 +191,7 @@ export function ObservabilityPortal({
 								</SignalState>
 							</Module>
 						) : (
-							<View mcpUrl={mcpUrl} />
+							<View mcpUrl={mcpUrl} connection={{ baseUrl, requestInit }} />
 						)}
 					</div>
 				</HardwareRoot>

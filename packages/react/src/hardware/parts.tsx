@@ -185,12 +185,15 @@ export function PresetBrowser({
 	options,
 	onChange,
 	width = 150,
+	className,
 }: {
 	label: string;
 	value: string;
 	options: { value: string; label: string }[];
 	onChange: (value: string) => void;
+	/** LCD width in px. On narrow screens the LCD fills the width it gets. */
 	width?: number;
+	className?: string;
 }) {
 	const id = useId();
 	const index = Math.max(
@@ -202,7 +205,7 @@ export function PresetBrowser({
 		if (next) onChange(next.value);
 	};
 	return (
-		<div className="inline-flex flex-col gap-1.5">
+		<div className={cn("flex flex-col gap-1.5 sm:inline-flex", className)}>
 			<label htmlFor={id} className="hw-silk hw-silk-dim">
 				{label}
 			</label>
@@ -214,7 +217,10 @@ export function PresetBrowser({
 				>
 					◀
 				</PushButton>
-				<div className="relative flex" style={{ width }}>
+				<div
+					className="relative flex min-w-0 flex-1 sm:w-(--preset-width) sm:flex-none"
+					style={{ "--preset-width": `${width}px` } as CSSProperties}
+				>
 					<Lcd
 						kind="dot"
 						value={(options[index]?.label ?? "").toUpperCase()}
@@ -313,17 +319,22 @@ export function Transport({
 	);
 }
 
-/** A search field on a glass display. `fields` adds a syntax key. */
+/**
+ * A search field on a glass display. `fields` adds a syntax key. `compact`
+ * drops the Enter key (the Return key submits) and shrinks the syntax key.
+ */
 export function SearchDisplay({
 	value,
 	onSubmit,
 	placeholder,
 	fields,
+	compact,
 }: {
 	value: string;
 	onSubmit: (value: string) => void;
 	placeholder: string;
 	fields?: { field: string; help: string }[];
+	compact?: boolean;
 }) {
 	const [draft, setDraft] = useState(value);
 	const [help, setHelp] = useState(false);
@@ -331,13 +342,18 @@ export function SearchDisplay({
 	return (
 		<div className="flex min-w-0 flex-1 basis-96 flex-col gap-2">
 			<form
-				className="flex min-w-0 items-center gap-2"
+				className="flex min-w-0 flex-wrap items-center gap-2"
 				onSubmit={(e) => {
 					e.preventDefault();
 					onSubmit(draft.trim());
 				}}
 			>
-				<div className="hw-glass flex min-w-0 flex-1 items-center gap-2 px-3">
+				<div
+					className={cn(
+						"hw-glass flex min-w-0 flex-1 items-center gap-2 px-3",
+						!compact && "basis-full sm:basis-0",
+					)}
+				>
 					<span className="hw-silk hw-glass-dim">Find</span>
 					<input
 						value={draft}
@@ -360,15 +376,22 @@ export function SearchDisplay({
 						</button>
 					) : null}
 				</div>
-				<PushButton type="submit">Enter</PushButton>
+				{compact ? null : (
+					<PushButton type="submit" className="flex-1 sm:flex-none">
+						Enter
+					</PushButton>
+				)}
 				{fields ? (
 					<PushButton
-						led
+						className={compact ? "flex-none" : "flex-1 sm:flex-none"}
+						led={!compact}
 						active={help}
+						aria-pressed={compact ? help : undefined}
 						aria-expanded={help}
+						aria-label={compact ? "Search syntax" : undefined}
 						onClick={() => setHelp((h) => !h)}
 					>
-						Syntax
+						{compact ? "?" : "Syntax"}
 					</PushButton>
 				) : null}
 			</form>
@@ -401,7 +424,10 @@ export function SearchDisplay({
 	);
 }
 
-/** A row of latching keys where one is on, like a mode selector. */
+/**
+ * A mode selector: keys joined in one recessed slot, where one is on. The
+ * keys stay level, and the selected key lights up.
+ */
 export function KeyGroup<T extends string>({
 	label,
 	value,
@@ -414,21 +440,29 @@ export function KeyGroup<T extends string>({
 	onChange: (value: T) => void;
 }) {
 	return (
-		<fieldset className="inline-flex flex-col gap-1.5">
+		<fieldset className="inline-flex min-w-0 flex-col gap-1.5">
 			<legend className="hw-silk hw-silk-dim mb-1.5">{label}</legend>
-			<div className="flex gap-1.5">
-				{options.map((o) => (
-					<PushButton
-						key={o.value}
-						aria-pressed={o.value === value}
-						led
-						ledColor={o.led ?? "amber"}
-						active={o.value === value}
-						onClick={() => onChange(o.value)}
-					>
-						{o.label}
-					</PushButton>
-				))}
+			{/* As tall as a fader, so legends line up in a row of controls. */}
+			<div className="flex min-h-[42px] items-center">
+				<div className="hw-segment flex w-full">
+					{options.map((o) => {
+						const on = o.value === value;
+						return (
+							<button
+								key={o.value}
+								type="button"
+								aria-pressed={on}
+								data-gl="key"
+								data-gl-pressed={on ? "" : undefined}
+								className="hw-button hw-silk flex-1 whitespace-nowrap"
+								onClick={() => onChange(o.value)}
+							>
+								<Led on={on} color={o.led ?? "amber"} size={6} />
+								{o.label}
+							</button>
+						);
+					})}
+				</div>
 			</div>
 		</fieldset>
 	);
@@ -559,6 +593,82 @@ export function SignalState({
 				<Strip className="hw-strip-block max-w-md">{children}</Strip>
 			) : null}
 			{onRetry ? <PushButton onClick={onRetry}>Retry</PushButton> : null}
+		</div>
+	);
+}
+
+/**
+ * The edge of a column that the user can resize: a drag or the arrow keys
+ * change its width, and a double click resets it.
+ */
+export function ColumnResizer({
+	label,
+	width,
+	min,
+	max,
+	onChange,
+	onCommit,
+	onReset,
+	style,
+}: {
+	label: string;
+	width: number;
+	min: number;
+	max: number;
+	onChange: (width: number) => void;
+	onCommit: (width: number) => void;
+	onReset: () => void;
+	style: CSSProperties;
+}) {
+	const [drag, setDrag] = useState<{ x: number; width: number } | null>(null);
+	const clamp = (next: number) =>
+		Math.round(Math.min(max, Math.max(min, next)));
+	const at = (x: number) => clamp((drag?.width ?? width) + x - (drag?.x ?? x));
+	return (
+		<div
+			role="separator"
+			aria-orientation="vertical"
+			aria-label={label}
+			aria-valuenow={Math.round(width)}
+			aria-valuemin={min}
+			aria-valuemax={Math.round(max)}
+			tabIndex={0}
+			className="hw-col-resize absolute inset-y-0"
+			data-active={drag ? "" : undefined}
+			style={style}
+			onPointerDown={(e) => {
+				e.currentTarget.setPointerCapture(e.pointerId);
+				setDrag({ x: e.clientX, width });
+			}}
+			onPointerMove={(e) => {
+				if (drag) onChange(at(e.clientX));
+			}}
+			onPointerUp={(e) => {
+				if (drag) onCommit(at(e.clientX));
+				setDrag(null);
+			}}
+			onPointerCancel={() => setDrag(null)}
+			onDoubleClick={onReset}
+			onKeyDown={(e) => {
+				const step =
+					e.key === "ArrowLeft" ? -24 : e.key === "ArrowRight" ? 24 : 0;
+				if (!step) return;
+				e.preventDefault();
+				onCommit(clamp(width + step));
+			}}
+		/>
+	);
+}
+
+/** A labelled value in a panel. */
+export function Field({
+	label,
+	children,
+}: { label: string; children: ReactNode }) {
+	return (
+		<div className="flex min-w-0 flex-col gap-0.5">
+			<span className="hw-silk hw-glass-dim">{label}</span>
+			<span className="text-sm break-words">{children}</span>
 		</div>
 	);
 }

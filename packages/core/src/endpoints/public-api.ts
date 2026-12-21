@@ -2,6 +2,7 @@ import { APIError } from "better-call";
 import { z } from "zod";
 import { headersOf, requireApiKey } from "../auth.js";
 import { acceptSpans } from "../ingestion.js";
+import { readCapped } from "../limits.js";
 import { parseOtlpExport } from "../otlp.js";
 import {
 	DEFAULT_MAX_INGESTION_BYTES,
@@ -19,12 +20,12 @@ function json(body: unknown, status = 200): Response {
 }
 
 async function readLimited(request: Request, limit: number): Promise<string> {
-	const declared = Number(request.headers.get("content-length") ?? 0);
-	if (declared > limit) {
-		throw new APIError("PAYLOAD_TOO_LARGE", {
+	const tooLarge = () =>
+		new APIError("PAYLOAD_TOO_LARGE", {
 			message: `Body is larger than ${limit} bytes`,
 		});
-	}
+	const declared = Number(request.headers.get("content-length") ?? 0);
+	if (declared > limit) throw tooLarge();
 	if (!request.body) return "";
 	const encoding = request.headers.get("content-encoding")?.toLowerCase();
 	let stream: ReadableStream<Uint8Array> = request.body;
@@ -40,22 +41,9 @@ async function readLimited(request: Request, limit: number): Promise<string> {
 			message: `Content-Encoding "${encoding}" is not supported`,
 		});
 	}
-	const reader = stream.getReader();
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		size += value.byteLength;
-		if (size > limit) {
-			await reader.cancel();
-			throw new APIError("PAYLOAD_TOO_LARGE", {
-				message: `Body is larger than ${limit} bytes`,
-			});
-		}
-		chunks.push(value);
-	}
-	return Buffer.concat(chunks).toString("utf8");
+	const body = await readCapped(stream, limit);
+	if (!body) throw tooLarge();
+	return body.toString("utf8");
 }
 
 export function createPublicApiEndpoints(

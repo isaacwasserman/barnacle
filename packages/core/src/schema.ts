@@ -39,6 +39,7 @@ export const barnacleSchema = {
 				{ columns: ["timestamp"] },
 				{ columns: ["sessionId"] },
 				{ columns: ["userId"] },
+				{ columns: ["updatedAt"] },
 			],
 		},
 		observations: {

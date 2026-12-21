@@ -175,10 +175,17 @@ export function startLightRig(
 		if (colorsDirty) readColors();
 		const box = root.getBoundingClientRect();
 		const vh = window.innerHeight;
-		const height = Math.max(1, Math.min(box.height, vh + OVERSCAN * 2));
+		// A root can scroll its own content: the canvas then lies in that content
+		// and scrolls with it, so a scroll needs no redraw.
+		const scroll = root.scrollTop;
+		const content = Math.max(
+			box.height,
+			(canvas.nextElementSibling as HTMLElement | null)?.offsetHeight ?? 0,
+		);
+		const height = Math.max(1, Math.min(content, vh + OVERSCAN * 2));
 		const top = Math.min(
-			Math.max(0, -box.top - OVERSCAN),
-			Math.max(0, box.height - height),
+			Math.max(0, Math.max(0, -box.top) + scroll - OVERSCAN),
+			Math.max(0, content - height),
 		);
 		const width = Math.max(1, box.width);
 		const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
@@ -192,7 +199,7 @@ export function startLightRig(
 		}
 		canvas.style.transform = `translateY(${top}px)`;
 		const ox = box.left;
-		const oy = box.top + top;
+		const oy = box.top - scroll + top;
 
 		const dt = last ? Math.min(64, now - last) : 16;
 		last = now;

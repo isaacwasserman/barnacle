@@ -9,6 +9,8 @@ import pg from "pg";
  *   bun src/run.ts --variant baseline --scenarios off,sdk-null,batched
  *
  * `--setup a,b` runs `setup/a.sql` and `setup/b.sql` after the migration.
+ * `--viewers poll:10` or `--viewers sse:10` keeps live timeline viewers open
+ * during the scenario; `--distinct` gives each viewer its own filter.
  */
 const { values } = parseArgs({
 	options: {
@@ -22,6 +24,8 @@ const { values } = parseArgs({
 		"worker-process": { type: "boolean", default: false },
 		scale: { type: "string", default: "1" },
 		setup: { type: "string", default: "" },
+		viewers: { type: "string", default: "" },
+		distinct: { type: "boolean", default: false },
 	},
 });
 
@@ -175,6 +179,13 @@ async function dbMetrics(before: Awaited<ReturnType<typeof dbSnapshot>>) {
 		 from pg_stat_statements
 		 where query not like '%/* bench */%' and dbid = (select oid from pg_database where datname = current_database())`,
 	);
+	const [live] = await q<Record<string, string>>(
+		`select coalesce(sum(calls),0) as calls, coalesce(sum(total_exec_time),0) as exec_ms
+		 from pg_stat_statements
+		 where (query like '%"updated_at" >%'
+		   or query like 'select "id", "trace_id", "parent_observation_id", "type", "name", "start_time"%')
+		   and dbid = (select oid from pg_database where datname = current_database())`,
+	);
 	const top = await q<Record<string, string>>(
 		`select calls, round(total_exec_time::numeric, 1) as exec_ms, left(regexp_replace(query, '\\s+', ' ', 'g'), 90) as query
 		 from pg_stat_statements
@@ -202,6 +213,8 @@ async function dbMetrics(before: Awaited<ReturnType<typeof dbSnapshot>>) {
 	return {
 		statements: Number(statements?.calls ?? 0),
 		execMs: Math.round(Number(statements?.exec_ms ?? 0)),
+		liveStatements: Number(live?.calls ?? 0),
+		liveExecMs: Math.round(Number(live?.exec_ms ?? 0)),
 		walMb: Math.round((Number(wal?.bytes ?? 0) / 1024 / 1024) * 10) / 10,
 		commits: delta("xact_commit"),
 		rollbacks: delta("xact_rollback"),
@@ -344,6 +357,43 @@ async function startWorkerProcess() {
 	};
 }
 
+async function startViewers(hostUrl: string) {
+	const proc = Bun.spawn(
+		["bun", new URL("./viewer.ts", import.meta.url).pathname],
+		{
+			env: {
+				...process.env,
+				BENCH_HOST_URL: hostUrl,
+				BENCH_VIEWERS: values.viewers,
+				BENCH_DISTINCT: values.distinct ? "1" : "0",
+			},
+			stdout: "pipe",
+			stderr: "inherit",
+		},
+	);
+	const reader = proc.stdout.getReader();
+	const decoder = new TextDecoder();
+	let text = "";
+	while (!text.includes("\n")) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		text += decoder.decode(value);
+	}
+	return {
+		async stop() {
+			proc.kill("SIGTERM");
+			let rest = "";
+			for (;;) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				rest += decoder.decode(value);
+			}
+			await proc.exited;
+			return JSON.parse(rest.trim().split("\n").at(-1) ?? "{}");
+		},
+	};
+}
+
 async function runScenario(scenario: Scenario) {
 	await resetDatabase();
 	const host = await startHost();
@@ -353,12 +403,14 @@ async function runScenario(scenario: Scenario) {
 	try {
 		const before = await dbSnapshot();
 		await fetch(`${host.url}/stats/reset`);
+		const viewers = values.viewers ? await startViewers(host.url) : undefined;
 		const agents = await runAgents(scenario, host.url);
 		const spansEnded = agents.reduce((n, a) => n + a.spansEnded, 0);
 		const storage =
 			scenario.target === "barnacle"
 				? await waitForStorage(spansEnded)
 				: { lagMs: 0, stored: 0 };
+		const viewerStats = await viewers?.stop();
 		const hostStats = await (await fetch(`${host.url}/stats`)).json();
 		const workerStats = await worker?.stop();
 		// Closed sessions send their pending table statistics.
@@ -404,6 +456,7 @@ async function runScenario(scenario: Scenario) {
 						addedRssMb: workerStats.memory.addedRssMb,
 					}
 				: null,
+			viewers: viewerStats ?? null,
 			storage: {
 				...storage,
 				lost: scenario.target === "barnacle" ? spansEnded - storage.stored : 0,

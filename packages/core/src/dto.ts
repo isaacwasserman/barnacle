@@ -77,6 +77,8 @@ export const traceDetailSchema = traceSummarySchema
 		output: z.unknown(),
 		metadata: z.record(z.string(), z.unknown()).nullable(),
 		observations: z.array(observationSchema),
+		/** More observations exist than `limits` let one response hold. */
+		observationsTruncated: z.boolean(),
 		aliases: z.array(aliasSchema),
 	});
 
@@ -98,6 +100,8 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
 			.omit({ inputPreview: true, outputPreview: true })
 			.extend({ input: z.unknown(), output: z.unknown() }),
 	),
+	/** More traces exist than `limits` let one response hold. */
+	tracesTruncated: z.boolean(),
 	aliases: z.array(aliasSchema),
 });
 
@@ -182,13 +186,15 @@ export function toTraceWithIo(dialect: Dialect, row: TraceRow) {
 export function toTraceDetail(
 	dialect: Dialect,
 	row: TraceRow,
-	observations: ObservationRow[],
+	observations: Observation[],
 	aliases: Alias[],
+	observationsTruncated = false,
 ): TraceDetail {
 	return {
 		...toTraceWithIo(dialect, row),
 		metadata: readJsonRecord(dialect, row.metadata),
-		observations: observations.map((o) => toObservation(dialect, o)),
+		observations,
+		observationsTruncated,
 		aliases,
 	};
 }

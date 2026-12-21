@@ -56,6 +56,16 @@
 	--hw-warning: #ffb21e;
 	--hw-error: #ff4a3d;
 
+	/* Trace name colors on the live timeline. None of them is the error red. */
+	--hw-name-0: #4fc3ff;
+	--hw-name-1: #3dff6e;
+	--hw-name-2: #ffb21e;
+	--hw-name-3: #ff7ac0;
+	--hw-name-4: #b48cff;
+	--hw-name-5: #ff8a3d;
+	--hw-name-6: #2ee6c5;
+	--hw-name-7: #e6e15a;
+
 	--hw-font-silk: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui,
 		sans-serif;
 	--hw-font-seg: "DSEG7 Classic", ui-monospace, monospace;
@@ -136,6 +146,15 @@
 	--hw-cost: #b3165a;
 	--hw-warning: #8a5300;
 	--hw-error: #b51d13;
+
+	--hw-name-0: #1f8fd6;
+	--hw-name-1: #1fa64a;
+	--hw-name-2: #d18a00;
+	--hw-name-3: #d6378a;
+	--hw-name-4: #7c4fe0;
+	--hw-name-5: #e0601a;
+	--hw-name-6: #10a58c;
+	--hw-name-7: #a89a10;
 
 	--hw-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.45 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 	--hw-grain-size: 240px 240px;
@@ -240,22 +259,29 @@
 	);
 }
 
-/* Rack ears: a steel strip with screw holes on each side of a module. */
+/* Rack ears: black anodized strips that carry the chrome handles. */
 .hw-ear {
-	background-color: var(--hw-steel-lo);
+	background-color: #18191b;
 	background-image: var(--hw-grain),
-		linear-gradient(
-			90deg,
-			var(--hw-steel-lo),
-			var(--hw-steel) 30%,
-			var(--hw-steel-hi) 55%,
-			var(--hw-steel) 80%,
-			var(--hw-steel-lo)
-		);
+		linear-gradient(90deg, #0f1011, #232528 40%, #2c2e32 55%, #18191b);
 	background-size: var(--hw-grain-size), 100% 100%;
 	background-blend-mode: soft-light, normal;
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -1px 0
-		rgb(0 0 0 / 0.4);
+	box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.12), inset -1px -1px 0
+		rgb(0 0 0 / 0.6);
+}
+/* The handle leans out past the ear, into the page gutter and over the faceplate edge. */
+.hw-ear-handle {
+	position: absolute;
+	top: 0;
+	width: calc(100% + 18px);
+	height: 100%;
+	pointer-events: none;
+}
+.hw-ear-handle[data-side="left"] {
+	right: -6px;
+}
+.hw-ear-handle[data-side="right"] {
+	left: -6px;
 }
 .hw-seam {
 	height: 2px;
@@ -708,11 +734,15 @@
 .hw-button:hover {
 	filter: brightness(1.06);
 }
+/* A key moves only while it is held down. A latched key stays level with its
+ * neighbors and shows its state with its lamp, its lit legend, and a recess. */
+.hw-button:active {
+	transform: translateY(2px);
+}
 .hw-button:active,
 .hw-button[aria-pressed="true"],
 .hw-button[aria-checked="true"],
 .hw-button[aria-current="page"] {
-	transform: translateY(2px);
 	box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.6), 0 0
 		0 1px rgb(0 0 0 / 0.45);
 }
@@ -1054,23 +1084,30 @@
 .hw-ruler-tick:first-child::after {
 	left: 0;
 }
+.hw-live .hw-ruler-tick::after {
+	left: 50%;
+}
+.hw-live .hw-ruler-tick[data-edge]::after {
+	left: auto;
+	right: 0;
+}
 /* Each observation type has a channel color, used by its track and clip. */
 :is(.hw-track, .hw-clip) {
 	--clip: var(--hw-glow);
 }
-:is(.hw-track, .hw-clip)[data-kind="master"] {
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="master"] {
 	--clip: var(--hw-glass-dim);
 }
-:is(.hw-track, .hw-clip)[data-kind="gen"] {
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="gen"] {
 	--clip: var(--hw-volume);
 }
-:is(.hw-track, .hw-clip)[data-kind="tool"] {
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="tool"] {
 	--clip: var(--hw-led-green);
 }
-:is(.hw-track, .hw-clip)[data-kind="agent"] {
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="agent"] {
 	--clip: var(--hw-led-amber);
 }
-:is(.hw-track, .hw-clip)[data-kind="span"] {
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="span"] {
 	--clip: color-mix(in srgb, var(--hw-glass-ink) 55%, var(--hw-glass));
 }
 :is(.hw-track, .hw-clip)[data-level="WARNING"] {
@@ -1408,6 +1445,18 @@
 	box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.6), inset 0 0 8px
 		color-mix(in srgb, var(--hw-glow) 25%, transparent);
 }
+/* A mode key that is on: a recess with a lit legend, as on other latched keys. */
+.hw-segment > .hw-button[aria-pressed="true"] {
+	transform: none;
+	color: white;
+	text-shadow: 0 0 6px rgb(255 255 255 / 0.45);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--hw-key-lo) 70%, black),
+		var(--hw-key-lo)
+	);
+	box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.6);
+}
 /* The maker's badge: the logo on a small recessed plate. */
 /* The maker's nameplate: logo and name on one recessed plate. */
 .hw-nameplate {
@@ -1491,4 +1540,204 @@
 }
 .hw-nameplate .hw-level-word.hw-warning {
 	color: var(--hw-led-amber);
+}
+
+/* ---------- Live timeline ---------- */
+
+/*
+ * Clips scroll without a render. Each clip has its start (--t0) and, when it
+ * ended, its end (--t1), in ms. A lane is --span ms wide. Clips sit on a reel
+ * whose right edge is --base; an animation moves the reel while the timeline
+ * follows now. A clip that is still open reaches to --reach. Labels read the
+ * true right edge (--edge) and the time now (--clock).
+ */
+.hw-live {
+	--hw-live-head: 132px;
+	/* A horizontal drag pans and two fingers zoom the timeline, not the page. */
+	touch-action: pan-y;
+	overscroll-behavior-x: contain;
+	cursor: grab;
+	user-select: none;
+}
+.hw-live:active {
+	cursor: grabbing;
+}
+@media (min-width: 640px) {
+	.hw-live {
+		--hw-live-head: 240px;
+	}
+}
+.hw-live-reel {
+	will-change: transform;
+}
+.hw-live-clip,
+.hw-live-band {
+	left: calc(100% + (var(--t0) - var(--base)) / var(--span) * 100%);
+	width: max(
+		3px,
+		calc((var(--t1, var(--reach)) - var(--t0)) / var(--span) * 100%)
+	);
+}
+/*
+ * A clip label starts at the visible part of its clip: the lane is a size
+ * container, so --x0 and --x1 are the clip's ends in px from the lane's left.
+ */
+.hw-live-lane {
+	container-type: inline-size;
+}
+.hw-live-label {
+	--x0: calc(100cqw + (var(--t0) - var(--edge)) / var(--span) * 100cqw);
+	--x1: calc(
+		100cqw +
+		(var(--t1, var(--clock)) - var(--edge)) /
+		var(--span) *
+		100cqw
+	);
+	text-align: left;
+	/* At most the clip width (padding % is of the clip), so a clip off screen shows no text. */
+	padding-left: min(100%, max(4px, calc(4px - var(--x0))));
+	padding-right: max(4px, calc(var(--x1) - 100cqw + 4px));
+}
+.hw-live-clip {
+	animation-duration: 260ms;
+	transition: filter 200ms ease-out, box-shadow 200ms ease-out;
+}
+.hw-live-clip:not([data-kind])[data-level="ERROR"] {
+	box-shadow: inset 0 0 0 2px var(--hw-error), inset 0 1px 0
+		rgb(255 255 255 / 0.5), 0 0 10px
+		color-mix(in srgb, var(--hw-error) 70%, transparent);
+}
+/* A running span has a lit leading edge. */
+.hw-live-clip[data-running]::after {
+	content: "";
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: 2px;
+	background: color-mix(in srgb, var(--clip) 40%, white);
+	box-shadow: 0 0 6px var(--clip);
+	animation: hw-live-edge 900ms ease-in-out infinite alternate;
+}
+@keyframes hw-live-edge {
+	to {
+		opacity: 0.35;
+	}
+}
+.hw-live-band {
+	border-radius: 2px;
+	background: var(--clip);
+	box-shadow: 0 0 6px color-mix(in srgb, var(--clip) 60%, transparent);
+}
+.hw-type-icon {
+	color: var(--clip);
+	filter: drop-shadow(0 0 3px color-mix(in srgb, var(--clip) 60%, transparent));
+}
+.hw-live-swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: var(--clip);
+	box-shadow: 0 0 5px color-mix(in srgb, var(--clip) 70%, transparent);
+}
+.hw-live-row {
+	border-bottom: 1px solid var(--hw-glass-line);
+	transition: background-color 200ms ease-out;
+}
+.hw-live-row:hover {
+	background: color-mix(in srgb, var(--hw-glass-ink) 4%, transparent);
+}
+.hw-live-track {
+	border-top: 1px dashed var(--hw-glass-line);
+	background: color-mix(in srgb, var(--hw-glass) 70%, black);
+}
+.barnacle-hw[data-theme="light"] .hw-live-track {
+	background: color-mix(in srgb, var(--hw-glass) 92%, black);
+}
+/* The cue marks the time the user went to. */
+.hw-live-cue {
+	width: 0;
+	border-left: 1px dashed var(--hw-led-amber);
+	box-shadow: 0 0 6px color-mix(in srgb, var(--hw-led-amber) 60%, transparent);
+	pointer-events: none;
+	z-index: 1;
+}
+/* The playhead sits at now, on the right edge of the lanes. */
+.hw-live-now {
+	width: 0;
+	border-left: 1px solid var(--hw-glow);
+	box-shadow: 0 0 8px var(--hw-glow);
+	pointer-events: none;
+}
+/* The preview of a clip: a small panel over the timeline, or a drawer on a phone. */
+.hw-popover {
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 16px 36px rgb(0 0 0 / 0.6);
+	animation: hw-popover-in 140ms ease-out;
+	outline: none;
+}
+.hw-popover .hw-preview {
+	max-height: min(70vh, var(--radix-popover-content-available-height));
+}
+/* The preview packs the page's panels: smaller type and tighter bars. */
+.hw-preview {
+	font-size: 12px;
+	line-height: 1.35;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.hw-preview :is(.text-sm, .text-\[13px\]) {
+	font-size: 12px;
+	line-height: 16px;
+}
+.hw-preview .hw-nameplate {
+	padding: 2px 10px;
+	font-size: 14px;
+	line-height: 22px;
+}
+.hw-preview .hw-glass-line.border-b {
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+.hw-drawer {
+	border-radius: 10px 10px 0 0;
+	overflow: hidden;
+	box-shadow: 0 -12px 32px rgb(0 0 0 / 0.6);
+	animation: hw-drawer-in 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+	outline: none;
+}
+.hw-drawer .hw-preview {
+	max-height: 85dvh;
+	padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.hw-drawer-overlay {
+	background: rgb(0 0 0 / 0.5);
+	animation: hw-fade-in 160ms ease-out;
+}
+@keyframes hw-drawer-in {
+	from {
+		transform: translateY(100%);
+	}
+}
+@keyframes hw-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes hw-popover-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+}
+.hw-pin-key {
+	font-size: 8px;
+	font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+	.hw-live-clip[data-running]::after,
+	.hw-popover,
+	.hw-drawer,
+	.hw-drawer-overlay {
+		animation: none;
+	}
 }

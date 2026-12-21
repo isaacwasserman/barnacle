@@ -5,6 +5,7 @@ import {
 	compileConditions,
 	parseConditions,
 } from "./conditions.js";
+import { limitsOf, readWithinBudget } from "./limits.js";
 import {
 	type Dialect,
 	parseCost,
@@ -316,24 +317,30 @@ export async function listObservationsV2(
 		...paramConditions(query).filter((c) => !filtered.has(c.column)),
 		...filters,
 	];
-	let where = compileConditions(dialect, OBSERVATION_COLUMNS, conditions);
-	if (query.cursor) {
-		const { t, id } = decodeCursor(query.cursor);
-		const start = sql.ref("observations.startTime");
-		where = sql<SqlBool>`(${where} and (${start} < ${t} or (${start} = ${t} and ${sql.ref("observations.id")} < ${id})))`;
-	}
-	const rows = await selectRows(db, where)
-		.orderBy("observations.startTime", "desc")
-		.orderBy("observations.id", "desc")
-		.limit(limit + 1)
-		.execute();
-	const page = rows.slice(0, limit);
-	const last = page.at(-1);
+	const where = compileConditions(dialect, OBSERVATION_COLUMNS, conditions);
+	const start = sql.ref("observations.startTime");
+	const id = sql.ref("observations.id");
+	const before = (t: string, at: string) =>
+		sql<SqlBool>`(${where} and (${start} < ${t} or (${start} = ${t} and ${id} < ${at})))`;
+	const from = query.cursor ? decodeCursor(query.cursor) : undefined;
+	const read = await readWithinBudget({
+		limits: limitsOf(config),
+		max: limit,
+		next: (after: Row | undefined, size) => {
+			const cursor = after ? { t: after.startTime, id: after.id } : from;
+			return selectRows(db, cursor ? before(cursor.t, cursor.id) : where)
+				.orderBy("observations.startTime", "desc")
+				.orderBy("observations.id", "desc")
+				.limit(size)
+				.execute();
+		},
+		map: (row) => toV2(dialect, config, row, groups, expand),
+	});
 	return {
-		data: page.map((row) => toV2(dialect, config, row, groups, expand)),
+		data: read.items,
 		meta:
-			rows.length > limit && last
-				? { cursor: encodeCursor({ t: last.startTime, id: last.id }) }
+			read.more && read.last
+				? { cursor: encodeCursor({ t: read.last.startTime, id: read.last.id }) }
 				: {},
 	};
 }

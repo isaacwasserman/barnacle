@@ -86,7 +86,106 @@ export type BarnacleConfig = {
 	maxIngestionBytes?: number;
 	/** When the ingestion endpoint writes spans. Default `{ mode: "inline" }`. */
 	ingestion?: IngestionConfig;
+	/** The live timeline. `false` turns off its endpoints. */
+	live?: LiveConfig | false;
+	/** Limits on read queries: the read API, MCP and the live timeline. */
+	reads?: ReadsConfig;
+	/** Size limits on request bodies, stored values and responses. */
+	limits?: LimitsConfig;
 };
+
+/** Size limits, so no single request, value or response can be too large. */
+export interface LimitsConfig {
+	/** Largest request body, on every endpoint but ingestion (see `maxIngestionBytes`). Default 1 MiB. */
+	maxRequestBytes?: number;
+	/**
+	 * Largest stored input, output, metadata or model parameters value, as
+	 * JSON. Ingestion replaces a larger value with
+	 * `{"barnacle.cut": {bytes, preview}}`. Default 1 MiB.
+	 */
+	maxValueBytes?: number;
+	/** Largest stored name, id, model, status message or tag. Ingestion cuts a longer one. Default 16 KiB. */
+	maxStringBytes?: number;
+	/**
+	 * Largest JSON response. Trace, session and observation reads stop
+	 * adding items before it; any other larger response answers 400. Default 32 MiB.
+	 */
+	maxResponseBytes?: number;
+	/** Most observations in `GET /traces/:id`. Default 5000. */
+	maxTraceObservations?: number;
+	/** Most traces in `GET /sessions/:id`. Default 500. */
+	maxSessionTraces?: number;
+}
+
+/**
+ * Read queries have low priority. Ingestion has no limit, so it always finds
+ * free connections. The limits apply in each process.
+ */
+export interface ReadsConfig {
+	/** Most read queries at a time in one process. Default 4. */
+	maxConnections?: number;
+	/** Postgres and MySQL stop a read query after this long. Not on SQLite. Default 10 000 ms. */
+	statementTimeoutMs?: number;
+}
+
+/**
+ * The live timeline endpoints. Limits apply in each process: with several
+ * server processes, each one reads and caches on its own.
+ */
+export interface LiveConfig {
+	/** Time between reads of new traces. Default 2000 ms. */
+	intervalMs?: number;
+	/** How far back the timeline goes. Default 15 minutes. */
+	windowMs?: number;
+	/** Most rows (sessions, users or names) on the timeline. Default 20. */
+	maxRows?: number;
+	/** A row with no new traces for this long can give its place to a new row. Default 60 000 ms. */
+	idleMs?: number;
+	/**
+	 * How the portal gets updates. `sse` keeps one stream open; use it on a
+	 * long-lived server. `poll` sends one request per `intervalMs`; use it on
+	 * a serverless host. Default `sse`.
+	 */
+	transport?: "sse" | "poll";
+	/** Most rows a request can send in `keys` or `expand`. Default `2 * maxRows`. */
+	maxKeys?: number;
+	/** Most traces in one response; a busier read sets `truncated`. Default 500. */
+	maxTraces?: number;
+	/** Most observations of one trace in a response. Default 200. */
+	maxObservationsPerTrace?: number;
+	/** Most observations in one response. Default 20 000. */
+	maxObservations?: number;
+	/** Most row summaries in one response. Default 100. */
+	maxRowSummaries?: number;
+	/** Most of the newest traces that a snapshot reads to rank rows. Default 2000. */
+	rankSample?: number;
+	/**
+	 * A delta also reads traces from this long before its cursor, for
+	 * transactions that commit after the read. Default 5000 ms.
+	 */
+	overlapMs?: number;
+	/** The server closes a stream after this long; the client reconnects. Default 5 minutes. */
+	streamMs?: number;
+	/** A stream with no events sends a comment this often. Default 15 000 ms. */
+	heartbeatMs?: number;
+	/** Shortest time between counts of active rows for one filter. Default 60 000 ms. */
+	countIntervalMs?: number;
+	/** Longest time between counts of active rows. Default 5 minutes. */
+	maxCountIntervalMs?: number;
+	/**
+	 * After a count that took `d` ms, the next one waits at least
+	 * `countCostFactor * d` ms. Default 50 (about 2% of one core).
+	 */
+	countCostFactor?: number;
+	/**
+	 * Longest time a viewer gets updates from one snapshot. After it, a poll
+	 * answers 410 and a stream sends `end`; the client gets a new snapshot to
+	 * go on. It stops tabs left open from reading forever. Default 30 minutes.
+	 */
+	maxViewMs?: number;
+	/** Most cached reads in one process before old ones are dropped. Default 256. */
+	maxCachedReads?: number;
+}
 
 /**
  * - `inline`: the request writes its spans before it answers. Works on every

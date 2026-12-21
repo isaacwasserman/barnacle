@@ -60,6 +60,19 @@ With other tools, use the SQL files in the package:
 
 On Postgres, `@barnacle/core/migrations/postgres-search-indexes.sql` adds `pg_trgm` and GIN indexes for trace search and tag filters. On 200k traces, they make a search on name, user id or session id about 40x faster, and a tag filter about 50x faster. Run the file after `postgres.sql`. With Drizzle, run `drizzle-kit generate --custom --name barnacle-search-indexes` and paste the file into the new migration, because the Drizzle schema cannot declare these indexes. `drizzle-kit push` can drop indexes that are not in the schema, so use migrations.
 
+#### Upgrading to the live timeline
+
+The [live timeline](#live-timeline) reads traces by `updated_at`, so the schema has a new index on `barnacle_traces (updated_at)`. With Drizzle, generate a migration. Without Drizzle, run the statement for your database:
+
+```sql
+-- Postgres (CONCURRENTLY does not block ingestion; run it outside a transaction)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS barnacle_traces_updated_at_idx ON barnacle_traces (updated_at);
+-- SQLite
+CREATE INDEX IF NOT EXISTS barnacle_traces_updated_at_idx ON barnacle_traces (updated_at);
+-- MySQL
+ALTER TABLE barnacle_traces MODIFY updated_at varchar(255) NOT NULL, ADD INDEX barnacle_traces_updated_at_idx (updated_at);
+```
+
 ### 3. Create the service
 
 ```ts
@@ -91,6 +104,12 @@ export const barnacle = createBarnacle({
     maxIngestionBytes: 10 * 1024 * 1024,
     // Optional. See "Ingestion modes" below. Default { mode: "inline" }.
     ingestion: { mode: "buffer", flushIntervalMs: 1000, maxBufferedSpans: 50_000 },
+    // Optional. See "Live timeline" below. `false` turns it off.
+    live: { intervalMs: 2000, windowMs: 15 * 60_000, maxRows: 20, idleMs: 60_000, transport: "sse" },
+    // Optional. Limits on read queries (read API, MCP, live timeline). Ingestion has no limit.
+    reads: { maxConnections: 4, statementTimeoutMs: 10_000 },
+    // Optional. Size limits on requests, stored values and responses. See "Size limits" below.
+    limits: { maxRequestBytes: 1024 * 1024, maxValueBytes: 1024 * 1024, maxResponseBytes: 32 * 1024 * 1024 },
   },
   // Optional. Passes your own logging functions.
   logger: { info, warn, error, debug },
@@ -247,6 +266,27 @@ export default function ObservabilityPage() {
 }
 ```
 
+#### Timeline view
+
+The **Timeline** section (`#/timeline`) shows traces on a time axis. By default it is live: it shows the traces of the last `windowMs` and scrolls, with now at its right edge. It has one row for each session, user, or trace name (**Group by**). A trace clip takes its color from the trace name: each new name gets the least used color, and the portal saves the choice in `localStorage`. Traces that run at the same time get separate full-height lanes, so all of them show. Unfold a row to see the observations of each trace in view directly under the trace, colored by type, with an icon for each type and a space between traces. A trace stays open, up to the now line, until its root span arrives (or for 5 minutes without changes). Row names, trace names, and preview titles show their [aliases](#aliases).
+
+- **Find** filters the traces with the [search syntax](#search-syntax); **?** shows the syntax.
+- The **Group** knob sets the rows: session, user, or name.
+- The **Rows** switch: **Sticky** keeps each row in its place until it is idle for `idleMs` and a newer row waits. **Newest** always shows the rows with the latest activity.
+- The **Errors** switch puts rows with errors first; **Recent** sorts by activity only. **P** pins a row, so it always stays.
+- A clip label stays at the visible start of its clip.
+- Click a row name, a trace, or an observation to see a small copy of its page: for a trace or an observation, a dense summary, the trace's tracks, and the inspector of the selected track (the clicked observation first); for a session, a dense summary and its traces, where the selected trace shows its input and output. On a phone the preview is a drawer from the bottom. The preview reads the trace again when it changes. Its **Open** key, and the user and session links in it, open the page in a new tab. In the preview of an observation with children, **Unfold** shows the children under it (a ▸ on the clip marks these observations).
+- Drag the right edge of the name column to change its width. The portal saves the width in `localStorage`.
+- The fader above the row names sets the time on screen, from 10 seconds to `windowMs`. A pinch on the timeline (two fingers, or a trackpad pinch) also zooms, toward the point under the pinch. A pinch away from the right edge stops the timeline at that point; a pinch at the right edge keeps it following now.
+- Drag the timeline, or scroll it sideways, to look back in time. The timeline then stops at that time, and the ruler shows clock times. Scroll back to the right edge, or push **Now**, to follow now again.
+- **Go to** goes to any date and time: the timeline centers on it and marks it with a dashed line. The URL keeps it (`at`), so you can share the link. While you look back, the field shows the middle of the view, and **Now** beside it goes back to now.
+
+Before the live window, the timeline shows history: the rows with traces nearest the middle of the view. It reads them again when you pan or zoom past what it has, and live requests stop until you go back to now. The **Rows** counter then counts the rows in that read.
+
+The Timeline section has no **Range** knob: it has its own time controls.
+
+The portal uses the server's `config.live.transport`: an SSE stream, or a poll each `intervalMs`. A hidden page stops all live requests, and goes on from its cursor when it shows again.
+
 #### Styling
 
 The portal has its own look: a rack of studio hardware, with brushed-metal panels, keys, knobs, switches, LEDs, and glass displays. It does not change with your app's theme. Import its stylesheet once:
@@ -282,6 +322,7 @@ The main variables are:
 - Keys: `--hw-key-hi`, `--hw-key-lo`, `--hw-key-ink`.
 - LEDs: `--hw-led-green`, `--hw-led-amber`, `--hw-led-red`, `--hw-led-blue`.
 - Data colors: `--hw-volume`, `--hw-cost`, `--hw-warning`, `--hw-error`.
+- Trace name colors on the live timeline: `--hw-name-0` to `--hw-name-7`.
 - Fonts: `--hw-font-silk`, `--hw-font-mono`, `--hw-font-seg`, `--hw-font-dot`.
 
 ## Read API
@@ -348,8 +389,67 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | `GET /api/public/v2/sessions` | Sessions. `q` matches session or user id. |
 | `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
+| `GET /api/public/v2/live` | The [live timeline](#live-timeline): a snapshot, or the changes after `since`. |
+| `GET /api/public/v2/live/stream` | The live timeline as server-sent events. |
 
 Lists return `{ data, meta: { page, limit, totalItems, totalPages }, aliases }` and take `page`, `limit` (max 1000), `fromTimestamp`, `toTimestamp`, and `environment` (repeatable). A list's `aliases` are the [aliases](#aliases) whose target is an id in `data` (trace id and name, user id, session id). `GET /traces/:id` also returns `aliases`: those whose target is a token or a whole string value in the trace or its observations, inputs and outputs included. `GET /sessions/:id` does the same for its traces. They return at most 100, longest target first.
+
+### Live timeline
+
+The live endpoints return the traces that arrived in the last `windowMs`, grouped in rows by `groupBy`: `session` (default), `user`, or `name`. Traces without a value for that field share the row `~none`. They do not return inputs or outputs. A trace has `ended: true` when its root span (the observation without a parent) has arrived; until then it can still change.
+
+- `GET /api/public/v2/live` without `since` returns a snapshot: the traces of the `maxRows` rows with the latest activity. With `since` (the `cursor` of the last response), it returns only the traces and observations that changed after it. Merge them by id.
+- `GET /api/public/v2/live?from=<ISO>&to=<ISO>` returns a snapshot of that time range in the past, at most `windowMs` long: the traces that run in part in the range, of the `maxRows` rows with traces nearest its middle. It reads through the `timestamp` index (at most `rankSample` traces to rank the rows) and finds traces that start up to `windowMs` before `from`. `activeRows` is the number of rows in that sample. There are no deltas for a range, and `since` cannot go with `from` and `to`.
+- `GET /api/public/v2/live/stream` sends a `snapshot` event, then a `delta` event when traces change. Each event id is a cursor, so a client that reconnects with `Last-Event-ID` gets the changes it missed. The server closes the stream after `streamMs`.
+
+Both take `q` ([search syntax](#search-syntax)), `environment` (repeatable), `groupBy`, `errorsFirst=1` (rows with errors come first), and `keys` (repeatable: the rows on screen or pinned; a snapshot always includes them). One response holds at most `maxTraces` traces. When more changed, `truncated` is `true`, and the changes of `keys` rows come first. `activeRows` is the number of rows with traces in the window, on screen or not; the server counts it again after `countIntervalMs` or more. A snapshot ranks rows by the newest `rankSample` traces in the window. Each response has `aliases`: the [aliases](#aliases) of its row keys and of the names, user ids and session ids of its traces (a delta has only those of its changes, so merge them by `target`). `q` searches the raw values, not the aliases.
+
+The server reads the database at most once per `intervalMs` for each filter and set of rows, however many viewers poll or stream, and live reads share the [read limits](#read-limits). These limits apply in each server process: with several processes, each one reads and caches on its own.
+
+A view ends `maxViewMs` after its snapshot, so a tab left open does not read forever. Then a poll answers `410` and a stream sends an `end` event; the client reads a new snapshot to go on. A stream does not buffer events for a client that does not read: it skips them, and the next event holds all changes since the last one the client read. A faster poll gets the last result. `transport` tells the portal how to get updates: `sse` for a long-lived server, `poll` for a serverless host, where a long request costs money and stops at the time limit. New traces appear after `intervalMs`, plus `flushIntervalMs` in `buffer` mode, or the time until the next drain in `queue` mode.
+
+`config.live` options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `intervalMs` | 2000 | Time between reads of new traces. |
+| `windowMs` | 15 min | How far back the timeline goes. |
+| `maxRows` | 20 | Most rows on the timeline. |
+| `idleMs` | 60 000 | A row idle for this long can give its place to a new row. |
+| `transport` | `"sse"` | `sse` or `poll`. |
+| `maxKeys` | `2 * maxRows` | Most rows in `keys` or `expand`. |
+| `maxTraces` | 500 | Most traces in one response. |
+| `maxObservationsPerTrace` | 200 | Most observations of one trace in a response. |
+| `maxObservations` | 20 000 | Most observations in one response. |
+| `maxRowSummaries` | 100 | Most row summaries in one response. |
+| `rankSample` | 2000 | Most newest traces a snapshot reads to rank rows. |
+| `overlapMs` | 5000 | How far before its cursor a delta reads, for late commits. |
+| `streamMs` | 5 min | When the server closes a stream. |
+| `heartbeatMs` | 15 000 | How often a quiet stream sends a comment. |
+| `countIntervalMs` | 60 000 | Shortest time between counts of active rows. |
+| `maxCountIntervalMs` | 5 min | Longest time between counts of active rows. |
+| `countCostFactor` | 50 | After a count that took `d` ms, the next waits at least `countCostFactor * d` ms. |
+| `maxViewMs` | 30 min | How long a view gets updates after its snapshot. |
+| `maxCachedReads` | 256 | Most cached reads in one process. |
+
+### Read limits
+
+Read queries have low priority. The read API, MCP and the live timeline share `config.reads.maxConnections` connections (default 4) in each process, so ingestion always finds free connections. Ingestion has no limit. On Postgres and MySQL, a read query stops after `config.reads.statementTimeoutMs` (default 10 000 ms) and the request answers `503`. SQLite has no statement timeout. Rate limits are the host's job.
+
+### Size limits
+
+`config.limits` keeps one large request, value or response from using too much memory. The limits apply in each process.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `maxRequestBytes` | 1 MiB | Largest request body on every endpoint but ingestion (ingestion has `maxIngestionBytes`). A larger body answers `413`. |
+| `maxValueBytes` | 1 MiB | Largest stored input, output, metadata or model parameters value, as JSON. Ingestion stores a larger value as `{"barnacle.cut": {"bytes": <size>, "preview": "<start of the JSON text>"}}`. |
+| `maxStringBytes` | 16 KiB | Largest stored name, id, model, status message or tag. Ingestion cuts a longer one and adds `…`. |
+| `maxResponseBytes` | 32 MiB | Largest JSON response. `GET /v2/traces/:id`, `GET /v2/sessions/:id` and `GET /v2/observations` stop adding items before it. Any other larger response answers `400`. |
+| `maxTraceObservations` | 5000 | Most observations in `GET /v2/traces/:id`. |
+| `maxSessionTraces` | 500 | Most traces in `GET /v2/sessions/:id`. |
+
+When a limit stops a list, `GET /v2/traces/:id` sets `observationsTruncated: true`, `GET /v2/sessions/:id` sets `tracesTruncated: true` (its counts and totals still include all traces), and `GET /v2/observations` returns fewer items than `limit` with a `meta.cursor` for the rest.
 
 ### Search syntax
 
@@ -486,6 +586,7 @@ See [ROADMAP.md](https://github.com/isaacwasserman/barnacle/blob/main/ROADMAP.md
 bun install
 bun run dev         # build the package and run the demo at http://localhost:3000
 bun run --cwd apps/demo seed   # in a second terminal: send sample traces with the Langfuse SDK
+bun run --cwd apps/demo simulate   # or: send app-like traffic until you stop it, for the Timeline view
 bun run test        # build, then run package and end-to-end tests
 bun run typecheck
 bun run lint

@@ -1,4 +1,5 @@
 import { sql } from "kysely";
+import { type Limits, limitJson, limitString, limitsOf } from "./limits.js";
 import type { ObservationInput, ParsedSpan, TraceUpdate } from "./otlp.js";
 import {
 	type Dialect,
@@ -8,6 +9,7 @@ import {
 	writeJson,
 } from "./sql.js";
 import type {
+	BarnacleConfig,
 	Db,
 	ModelPrice,
 	ObservationRow,
@@ -19,8 +21,11 @@ import { costOf, costPart, tokensOf } from "./usage.js";
 function toObservationRow(
 	observation: ObservationInput,
 	prices: ModelPrice[] | undefined,
+	limits: Limits,
 	now: string,
 ): ObservationRow {
+	const text = <T extends string | null>(value: T) =>
+		limitString(value, limits);
 	const tokens = tokensOf(observation.usageDetails);
 	const cost = costOf(
 		observation.model,
@@ -39,8 +44,8 @@ function toObservationRow(
 		traceId: observation.traceId,
 		parentObservationId: observation.parentObservationId,
 		type: observation.type,
-		name: observation.name,
-		environment: observation.environment,
+		name: text(observation.name),
+		environment: text(observation.environment),
 		startTime: observation.startTime,
 		endTime: observation.endTime,
 		completionStartTime: observation.completionStartTime,
@@ -53,20 +58,20 @@ function toObservationRow(
 				)
 			: null,
 		level: observation.level,
-		statusMessage: observation.statusMessage,
-		version: observation.version,
-		model: observation.model,
-		modelParameters: writeJson(observation.modelParameters),
-		input: writeJson(observation.input),
-		output: writeJson(observation.output),
-		metadata: writeJson(observation.metadata),
+		statusMessage: text(observation.statusMessage),
+		version: text(observation.version),
+		model: text(observation.model),
+		modelParameters: limitJson(observation.modelParameters, limits),
+		input: limitJson(observation.input, limits),
+		output: limitJson(observation.output, limits),
+		metadata: limitJson(observation.metadata, limits),
 		usageDetails: writeJson(observation.usageDetails),
 		costDetails: writeJson(cost.details),
 		...tokens,
 		inputCost: costPart(cost.details, "input"),
 		outputCost: costPart(cost.details, "output"),
 		totalCost: cost.total,
-		promptName: observation.promptName,
+		promptName: text(observation.promptName),
 		promptVersion: observation.promptVersion,
 		createdAt: now,
 		updatedAt: now,
@@ -138,18 +143,22 @@ export function mergeTrace(state: TraceState, update: TraceUpdate): TraceState {
 	};
 }
 
-function traceColumns(state: TraceState) {
+function traceColumns(state: TraceState, limits: Limits) {
+	const text = <T extends string | null>(value: T) =>
+		limitString(value, limits);
 	return {
-		name: state.name,
-		userId: state.userId,
-		sessionId: state.sessionId,
-		environment: state.environment,
-		release: state.release,
-		version: state.version,
-		tags: state.tags.length ? JSON.stringify(state.tags) : null,
-		metadata: writeJson(state.metadata),
-		input: writeJson(state.input),
-		output: writeJson(state.output),
+		name: text(state.name),
+		userId: text(state.userId),
+		sessionId: text(state.sessionId),
+		environment: text(state.environment),
+		release: text(state.release),
+		version: text(state.version),
+		tags: state.tags.length
+			? JSON.stringify(state.tags.map((tag) => text(tag)))
+			: null,
+		metadata: limitJson(state.metadata, limits),
+		input: limitJson(state.input, limits),
+		output: limitJson(state.output, limits),
 	};
 }
 
@@ -316,17 +325,17 @@ export async function ingestSpans(
 	if (!spans.length) return;
 	await svc.db
 		.transaction()
-		.execute((trx) =>
-			writeSpans(trx, svc.dialect, spans, svc.config.modelPrices),
-		);
+		.execute((trx) => writeSpans(trx, svc.dialect, spans, svc.config));
 }
 
 export async function writeSpans(
 	trx: Db,
 	dialect: Dialect,
 	spans: ParsedSpan[],
-	prices: ModelPrice[] | undefined,
+	config: Pick<BarnacleConfig, "modelPrices" | "limits">,
 ): Promise<void> {
+	const prices = config.modelPrices;
+	const limits = limitsOf(config);
 	// A crash can lose the last few hundred milliseconds of commits, but not
 	// corrupt them. A queued batch is then still in the queue, because its delete
 	// is lost too. Waiting for the WAL flush made each batch about 4x slower.
@@ -337,7 +346,7 @@ export async function writeSpans(
 	for (const { observation } of spans)
 		observations.set(
 			observation.id,
-			toObservationRow(observation, prices, now),
+			toObservationRow(observation, prices, limits, now),
 		);
 	const updatesByTrace = new Map<string, TraceUpdate[]>();
 	for (const { trace } of spans) {
@@ -387,6 +396,7 @@ export async function writeSpans(
 			id,
 			...traceColumns(
 				emptyState(updatesByTrace.get(id)?.[0]?.environment ?? "default"),
+				limits,
 			),
 			timestamp: (rowsByTrace.get(id) ?? [])
 				.map((row) => row.startTime)
@@ -421,7 +431,7 @@ export async function writeSpans(
 			state = mergeTrace(state, update);
 		return {
 			...addToTotals(row, rowsByTrace.get(row.id) ?? [], previous),
-			...traceColumns(state),
+			...traceColumns(state, limits),
 			updatedAt: now,
 		};
 	});
