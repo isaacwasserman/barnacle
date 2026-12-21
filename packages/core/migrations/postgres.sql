@@ -84,6 +84,28 @@ CREATE TABLE IF NOT EXISTS barnacle_aliases (
 
 CREATE UNIQUE INDEX IF NOT EXISTS barnacle_aliases_target_unique ON barnacle_aliases (target);
 
+CREATE TABLE IF NOT EXISTS barnacle_scores (
+  id text PRIMARY KEY NOT NULL,
+  trace_id text,
+  observation_id text,
+  session_id text,
+  name text NOT NULL,
+  data_type text NOT NULL,
+  value double precision,
+  string_value text,
+  comment text,
+  metadata jsonb,
+  environment text NOT NULL,
+  source text NOT NULL,
+  timestamp text NOT NULL,
+  created_at text NOT NULL,
+  updated_at text NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS barnacle_scores_trace_id_idx ON barnacle_scores (trace_id);
+CREATE INDEX IF NOT EXISTS barnacle_scores_session_id_idx ON barnacle_scores (session_id);
+CREATE INDEX IF NOT EXISTS barnacle_scores_timestamp_id_idx ON barnacle_scores (timestamp, id);
+
 CREATE TABLE IF NOT EXISTS barnacle_oauth_records (
   key text PRIMARY KEY,
   model text NOT NULL,

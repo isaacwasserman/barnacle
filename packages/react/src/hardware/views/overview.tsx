@@ -111,9 +111,9 @@ function Overview({ data }: { data: OverviewData }) {
 
 			<Module title="Trace names" ears>
 				<Screen bodyClassName="overflow-x-auto">
-					<table className="w-full min-w-[900px] table-fixed text-sm">
+					<table className="w-full text-sm sm:min-w-[900px] sm:table-fixed">
 						<colgroup>
-							<col className="w-56" />
+							<col className="sm:w-56" />
 							<col />
 							<col />
 							<col />
@@ -122,10 +122,15 @@ function Overview({ data }: { data: OverviewData }) {
 						<thead>
 							<tr className="hw-glass-line border-b">
 								<th className="hw-th px-3 py-1.5">Name</th>
-								<th className="hw-th px-3 py-1.5">Traces</th>
-								<th className="hw-th px-3 py-1.5">Error rate</th>
-								<th className="hw-th px-3 py-1.5">Avg duration</th>
-								<th className="hw-th px-3 py-1.5">Cost</th>
+								<th className={METER_TH}>Traces</th>
+								<th className={METER_TH}>
+									Error<span className="max-sm:hidden"> rate</span>
+								</th>
+								<th className={METER_TH}>
+									<span className="max-sm:hidden">Avg duration</span>
+									<span className="sm:hidden">Avg</span>
+								</th>
+								<th className={METER_TH}>Cost</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -139,7 +144,7 @@ function Overview({ data }: { data: OverviewData }) {
 											go(["traces"], { q: fieldQuery("name", row.name) }),
 										)}
 									>
-										<td className="truncate px-3 py-2 font-medium">
+										<td className="truncate px-3 py-2 font-medium max-sm:w-full max-sm:max-w-0">
 											{row.name}
 										</td>
 										<MeterCell
@@ -176,14 +181,20 @@ function Overview({ data }: { data: OverviewData }) {
 			<Module title="Models">
 				{models.length ? (
 					<Screen bodyClassName="overflow-x-auto">
-						<table className="w-full min-w-[720px] text-sm">
+						<table className="w-full text-sm sm:min-w-[720px]">
 							<thead>
 								<tr className="hw-glass-line border-b">
 									<th className="hw-th px-3 py-1.5">Model</th>
 									<th className="hw-th px-3 py-1.5">Share of cost</th>
-									<th className="hw-th px-3 py-1.5 text-right">Generations</th>
-									<th className="hw-th px-3 py-1.5 text-right">Tokens in</th>
-									<th className="hw-th px-3 py-1.5 text-right">Tokens out</th>
+									<th className="hw-th px-3 py-1.5 text-right max-sm:hidden">
+										Generations
+									</th>
+									<th className="hw-th px-3 py-1.5 text-right max-sm:hidden">
+										Tokens in
+									</th>
+									<th className="hw-th px-3 py-1.5 text-right max-sm:hidden">
+										Tokens out
+									</th>
 									<th className="hw-th px-3 py-1.5 text-right">Cost</th>
 								</tr>
 							</thead>
@@ -196,7 +207,7 @@ function Overview({ data }: { data: OverviewData }) {
 											go(["traces"], { q: fieldQuery("model", row.model) }),
 										)}
 									>
-										<td className="max-w-56 truncate px-3 py-1.5 font-mono text-xs">
+										<td className="max-w-56 truncate px-3 py-1.5 font-mono text-xs max-sm:w-full max-sm:max-w-0">
 											{row.model}
 										</td>
 										<td className="w-[30%] px-3 py-1.5">
@@ -207,13 +218,13 @@ function Overview({ data }: { data: OverviewData }) {
 												label={`${row.model} share of cost`}
 											/>
 										</td>
-										<td className="px-3 py-1.5 text-right">
+										<td className="px-3 py-1.5 text-right max-sm:hidden">
 											{formatNumber(row.generations)}
 										</td>
-										<td className="px-3 py-1.5 text-right">
+										<td className="px-3 py-1.5 text-right max-sm:hidden">
 											{formatNumber(row.inputTokens, true)}
 										</td>
-										<td className="px-3 py-1.5 text-right">
+										<td className="px-3 py-1.5 text-right max-sm:hidden">
 											{row.outputTokens ? (
 												formatNumber(row.outputTokens, true)
 											) : (
@@ -236,6 +247,9 @@ function Overview({ data }: { data: OverviewData }) {
 	);
 }
 
+/** Narrow screens drop the meters and keep the right-aligned numbers. */
+const METER_TH = "hw-th px-3 py-1.5 max-sm:px-2 max-sm:text-right";
+
 function MeterCell({
 	value,
 	level,
@@ -248,14 +262,17 @@ function MeterCell({
 	tone?: string;
 }) {
 	return (
-		<td className="px-3 py-2">
-			<div className="flex items-center gap-3">
+		<td className="px-3 py-2 max-sm:px-2">
+			<div className="flex items-center justify-end gap-3">
 				<LedLadder
 					value={level}
 					segments={16}
 					zones={zones ?? [[0, "green"]]}
+					className="max-sm:hidden"
 				/>
-				<span className={`w-16 flex-none text-right ${tone ?? ""}`}>
+				<span
+					className={`flex-none text-right whitespace-nowrap sm:w-16 ${tone ?? ""}`}
+				>
 					{value}
 				</span>
 			</div>

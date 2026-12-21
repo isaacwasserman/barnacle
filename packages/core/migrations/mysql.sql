@@ -84,6 +84,27 @@ CREATE TABLE IF NOT EXISTS `barnacle_aliases` (
   UNIQUE INDEX `barnacle_aliases_target_unique` (`target`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS `barnacle_scores` (
+  `id` varchar(255) PRIMARY KEY NOT NULL,
+  `trace_id` varchar(255),
+  `observation_id` text,
+  `session_id` varchar(255),
+  `name` text NOT NULL,
+  `data_type` text NOT NULL,
+  `value` double,
+  `string_value` text,
+  `comment` text,
+  `metadata` json,
+  `environment` text NOT NULL,
+  `source` text NOT NULL,
+  `timestamp` varchar(255) NOT NULL,
+  `created_at` text NOT NULL,
+  `updated_at` text NOT NULL,
+  INDEX `barnacle_scores_trace_id_idx` (`trace_id`),
+  INDEX `barnacle_scores_session_id_idx` (`session_id`),
+  INDEX `barnacle_scores_timestamp_id_idx` (`timestamp`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS `barnacle_oauth_records` (
   `key` varchar(255) PRIMARY KEY NOT NULL,
   `model` varchar(255) NOT NULL,

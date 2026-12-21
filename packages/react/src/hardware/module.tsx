@@ -53,8 +53,8 @@ function Ear({ side }: { side: "left" | "right" }) {
 
 /**
  * A rack module: a faceplate with a silkscreen title. With `ears`, black rack
- * ears with chrome handles hold it at each side (not on narrow screens);
- * without them, screws sit in its corners.
+ * ears with chrome handles hold it at each side; without them, and on narrow
+ * screens, screws sit in its corners.
  */
 export function Module({
 	title,
@@ -76,22 +76,20 @@ export function Module({
 		<section className={cn("flex min-w-0", className)}>
 			{ears ? <Ear side="left" /> : null}
 			<div className="hw-face flex min-w-0 flex-1 flex-col">
-				{ears ? null : (
-					<>
-						<Screw className="absolute top-1.5 left-1.5" size={10} turn={15} />
-						<Screw className="absolute top-1.5 right-1.5" size={10} turn={70} />
-						<Screw
-							className="absolute bottom-1.5 left-1.5"
-							size={10}
-							turn={-30}
-						/>
-						<Screw
-							className="absolute right-1.5 bottom-1.5"
-							size={10}
-							turn={45}
-						/>
-					</>
-				)}
+				<span className={cn("contents", ears && "sm:hidden")}>
+					<Screw className="absolute top-1.5 left-1.5" size={10} turn={15} />
+					<Screw className="absolute top-1.5 right-1.5" size={10} turn={70} />
+					<Screw
+						className="absolute bottom-1.5 left-1.5"
+						size={10}
+						turn={-30}
+					/>
+					<Screw
+						className="absolute right-1.5 bottom-1.5"
+						size={10}
+						turn={45}
+					/>
+				</span>
 				{title || meta ? (
 					<header className="flex items-center gap-3 px-5 pt-2.5">
 						{title ? <h2 className="hw-silk">{title}</h2> : null}

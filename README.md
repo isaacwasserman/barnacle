@@ -11,6 +11,7 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 
 - **Langfuse-compatible ingestion.** Point the official Langfuse SDK (`@langfuse/otel`; the tests use v6) at your app. Only the base URL and key pair change.
 - **Langfuse-compatible read API.** Langfuse's public read endpoints (`/api/public/v2/observations`, `/api/public/v2/metrics`, `/api/public/projects`), plus endpoints for traces, sessions, and users. They accept the Langfuse key pair or a user who is signed in to the host.
+- **User feedback.** Langfuse's scores API (`POST /api/public/scores`, `GET /api/public/v3/scores`, `DELETE /api/public/scores/{id}`) stores feedback on a trace, an observation, or a session. See [User feedback](#user-feedback).
 - **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It looks like a rack of studio hardware, with its own fonts, and it needs no Tailwind or theme setup in your app.
 
 <picture>
@@ -372,9 +373,10 @@ These match Langfuse's public read API.
 | --- | --- |
 | `GET /api/public/projects` | One project, `barnacle`. |
 | `GET /api/public/v2/observations` | Observations, newest first, with cursor pagination (`limit` max 1000, `cursor`, `meta.cursor`). `fields` selects field groups: `core`, `basic`, `time`, `io`, `metadata`, `model`, `usage`, `prompt`, `metrics`, `trace_context` (default `core,basic`). Filters: `name`, `userId`, `sessionId`, `type`, `traceId`, `level`, `parentObservationId`, `isRootObservation`, `environment` (repeatable), `fromStartTime`, `toStartTime`, `version`, and `filter` (a JSON array of `{ type, column, operator, value, key? }` conditions, combined with AND). A `filter` condition replaces the query parameter on the same column; a `startTime` condition replaces both `fromStartTime` and `toStartTime`. |
+| `GET /api/public/v3/scores` | Scores, newest first, with cursor pagination (`limit` max 100, default 50; `cursor`, `meta.cursor`). The core fields always come back; `fields` adds the groups `details`, `subject`, and `annotation`. Filters (comma-separated lists): `id`, `name`, `source`, `dataType`, `environment`, `traceId`, `sessionId`, `observationId` (needs `traceId`), `value` (needs one `dataType`), `valueMin` and `valueMax` (need `dataType=NUMERIC`), `fromTimestamp` (inclusive), and `toTimestamp` (exclusive). A filter on `experimentId`, `configId`, `queueId`, or `authorUserId` returns no scores. See [User feedback](#user-feedback). |
 | `GET /api/public/v2/metrics` | Aggregates. `query` is JSON: `{ view, dimensions, metrics, filters, timeDimension, fromTimestamp, toTimestamp, orderBy, config }`. Aggregations: `sum`, `avg`, `count`, `min`, `max`, `p50`, `p75`, `p90`, `p95`, `p99`, `histogram`. Each result row has the dimensions, `time_dimension`, and `<aggregation>_<measure>`. |
 
-Barnacle has no scores, prompts, or bookmarks. Fields for them are `null` or `false`, and `countScores` is `0`.
+Barnacle has no prompts or bookmarks. Fields for them are `null` or `false`. The `countScores` metrics measure is `0`, because it does not count scores yet.
 
 The `observations` metrics view has the Langfuse dimensions (`environment`, `type`, `name`, `level`, `version`, `tags`, `release`, `traceName`, `traceRelease`, `traceVersion`, `providedModelName`, `promptName`, `promptVersion`, `isRootObservation`, `startTimeMonth`) and measures (`count`, `latency`, `streamingLatency`, `inputTokens`, `outputTokens`, `totalTokens`, `outputTokensPerSecond`, `tokensPerSecond`, `inputCost`, `outputCost`, `totalCost`, `timeToFirstToken`, `countScores`). Barnacle also has a `traces` view: dimensions `environment`, `name`, `release`, `version`, `level`, `tags`, `timestampMonth`; measures `count`, `latency`, `observationCount`, `inputTokens`, `outputTokens`, `totalTokens`, `totalCost`, `uniqueUsers`, `uniqueSessions`. Grouping by an id (`id`, `traceId`, `userId`, `sessionId`, `parentObservationId`) returns `400`.
 
@@ -533,6 +535,29 @@ await barnacle.registerAlias({
 
 A second call with the same `target` replaces its alias, URL, and metadata. A target has at most 255 characters. It matches a whole token (a run of letters, digits, and `_.@-`) or a whole string value, so `user-1` does not match inside `user-10`. Barnacle skips blobs (strings of 1 KB or more with no whitespace, such as base64) and reads only the first 64 KB of each string. The portal shows `Ada Lovelace (8f14e45f-…)` wherever the target appears: ids, inputs, outputs, and metadata. The alias is underlined. Hover shows `metadata`, and a click opens `url` in a new tab.
 
+## User feedback
+
+Barnacle stores user feedback as Langfuse scores. Send feedback from your server, because the key pair must not go to the browser:
+
+```ts
+import { LangfuseClient } from "@langfuse/client";
+
+const langfuse = new LangfuseClient({ publicKey, secretKey, baseUrl: "https://your.app/api/observability" });
+
+langfuse.score.create({
+  id: `${traceId}-feedback`, // optional; send the same id again to change the feedback
+  traceId,
+  observationId, // optional: feedback on one generation or tool call of the trace
+  name: "user-feedback",
+  value: 1, // with dataType BOOLEAN: 1 or 0
+  dataType: "BOOLEAN", // NUMERIC (default for numbers), BOOLEAN, CATEGORICAL (default for strings), or TEXT
+  comment: "Wrong answer", // optional
+});
+await langfuse.score.flush();
+```
+
+A score is on a `traceId` (with an optional `observationId`) or on a `sessionId`. The trace does not need to exist yet. `POST /api/public/scores` takes an array and answers `202`, or `207` with `{ accepted, rejected, errors }` when some scores are not valid. One score object (the older form) answers `200` with `{ id }`, or `400`. The body limit is `maxIngestionBytes`. Barnacle has no datasets, score configs, or annotation queues, so a score with `datasetRunId`, `configId`, `queueId`, or source `ANNOTATION` is rejected. `DELETE /api/public/scores/{id}` deletes a score. Both need the key pair. Read scores with [`GET /api/public/v3/scores`](#langfuse-endpoints).
+
 ## Retention
 
 Call the service method from a scheduled job:
@@ -540,6 +565,8 @@ Call the service method from a scheduled job:
 ```ts
 await barnacle.serviceMethods.deleteTracesBefore({ before: new Date(Date.now() - 30 * 86_400_000) });
 ```
+
+It also deletes the scores of the deleted traces, and session scores from before `before`.
 
 ## Cached tokens
 

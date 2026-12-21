@@ -241,11 +241,11 @@ export function incoming(dialect: Dialect, column: string) {
 		: sql.raw(`excluded."${name}"`);
 }
 
-async function upsertRows(
+export async function upsertRows(
 	trx: Db,
 	dialect: Dialect,
-	table: "observations" | "traces",
-	rows: (ObservationRow | TraceRow)[],
+	table: "observations" | "traces" | "scores",
+	rows: unknown[],
 	updateColumns: readonly string[],
 ): Promise<void> {
 	const updates = Object.fromEntries(

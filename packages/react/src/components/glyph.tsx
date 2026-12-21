@@ -108,7 +108,7 @@ export function Glyph({
 	);
 }
 
-const LOGO = [
+export const LOGO = [
 	"..BBBBBB.....",
 	".....YYYYY...",
 	".......F.F.F.",

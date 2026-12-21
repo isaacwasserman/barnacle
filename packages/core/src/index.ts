@@ -184,10 +184,30 @@ export const barnacleServiceDefinition = defineService({
 		backfillCacheUsage: define(async (_: undefined, svc) =>
 			backfillCacheUsage(svc),
 		),
-		/** Deletes traces (and their observations) that started before `before`. */
+		/**
+		 * Deletes traces (with their observations and scores) that started
+		 * before `before`, and session scores older than `before`.
+		 */
 		deleteTracesBefore: define(async (input: { before: Date }, { db }) => {
 			const cutoff = input.before.toISOString();
 			return db.transaction().execute(async (trx) => {
+				await trx
+					.deleteFrom("scores")
+					.where((eb) =>
+						eb.or([
+							eb("traceId", "in", (sub) =>
+								sub
+									.selectFrom("traces")
+									.select("traces.id")
+									.where("traces.timestamp", "<", cutoff),
+							),
+							eb.and([
+								eb("sessionId", "is not", null),
+								eb("timestamp", "<", cutoff),
+							]),
+						]),
+					)
+					.execute();
 				await trx
 					.deleteFrom("observations")
 					.where("traceId", "in", (eb) =>

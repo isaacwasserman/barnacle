@@ -9,6 +9,7 @@ import {
 } from "react";
 import { formatNumber } from "../lib/format.js";
 import { cn } from "../lib/utils.js";
+import { KeyIcon, SmoothGlyph } from "./icons.js";
 import { Lcd, type LcdProps } from "./lcd.js";
 import { Led } from "./led.js";
 import { PushButton } from "./switch.js";
@@ -60,7 +61,7 @@ export function Readout({
 		<div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
 			<span className="hw-silk hw-silk-dim">{label}</span>
 			<div className="flex items-end gap-2">
-				<div className="flex min-w-0 flex-1 flex-col">
+				<div className="hw-fit flex min-w-0 flex-1 flex-col">
 					<Lcd
 						value={reading.value}
 						cells={cells}
@@ -164,9 +165,11 @@ export function Screen({
 	return (
 		<div className={cn("hw-glass flex min-w-0 flex-col", className)}>
 			{title || meta ? (
-				<div className="hw-glass-line flex items-center gap-3 border-b px-3 py-2">
+				<div className="hw-glass-line flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2">
 					{title ? <span className="hw-silk hw-glass-dim">{title}</span> : null}
-					<div className="ml-auto flex items-center gap-3">{meta}</div>
+					<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+						{meta}
+					</div>
 				</div>
 			) : null}
 			<div className={cn("min-w-0", bodyClassName)}>{children}</div>
@@ -191,7 +194,7 @@ export function PresetBrowser({
 	value: string;
 	options: { value: string; label: string }[];
 	onChange: (value: string) => void;
-	/** LCD width in px. On narrow screens the LCD fills the width it gets. */
+	/** Minimum LCD width in px. The LCD grows with `className`'s width. */
 	width?: number;
 	className?: string;
 }) {
@@ -205,7 +208,7 @@ export function PresetBrowser({
 		if (next) onChange(next.value);
 	};
 	return (
-		<div className={cn("flex flex-col gap-1.5 sm:inline-flex", className)}>
+		<div className={cn("inline-flex flex-col gap-1.5", className)}>
 			<label htmlFor={id} className="hw-silk hw-silk-dim">
 				{label}
 			</label>
@@ -215,12 +218,9 @@ export function PresetBrowser({
 					className="w-7 px-0"
 					onClick={() => step(-1)}
 				>
-					◀
+					<KeyIcon name="prev" />
 				</PushButton>
-				<div
-					className="relative flex min-w-0 flex-1 sm:w-(--preset-width) sm:flex-none"
-					style={{ "--preset-width": `${width}px` } as CSSProperties}
-				>
+				<div className="relative flex flex-1" style={{ minWidth: width }}>
 					<Lcd
 						kind="dot"
 						value={(options[index]?.label ?? "").toUpperCase()}
@@ -246,7 +246,7 @@ export function PresetBrowser({
 					className="w-7 px-0"
 					onClick={() => step(1)}
 				>
-					▶
+					<KeyIcon name="next" />
 				</PushButton>
 			</div>
 		</div>
@@ -283,14 +283,14 @@ export function Transport({
 					disabled={page <= 1}
 					onClick={() => onChange(0)}
 				>
-					⏮
+					<KeyIcon name="first" />
 				</PushButton>
 				<PushButton
 					aria-label="Previous page"
 					disabled={page <= 1}
 					onClick={() => onChange(Math.max(0, offset - limit))}
 				>
-					◀
+					<KeyIcon name="prev" />
 				</PushButton>
 				<Lcd
 					value={`${page}`.padStart(2, " ")}
@@ -305,14 +305,14 @@ export function Transport({
 					disabled={page >= pages}
 					onClick={() => onChange(offset + limit)}
 				>
-					▶
+					<KeyIcon name="next" />
 				</PushButton>
 				<PushButton
 					aria-label="Last page"
 					disabled={page >= pages}
 					onClick={() => onChange((pages - 1) * limit)}
 				>
-					⏭
+					<KeyIcon name="last" />
 				</PushButton>
 			</div>
 		</nav>
@@ -372,7 +372,7 @@ export function SearchDisplay({
 								onSubmit("");
 							}}
 						>
-							✕
+							<SmoothGlyph name="close" height={10} />
 						</button>
 					) : null}
 				</div>
@@ -660,15 +660,17 @@ export function ColumnResizer({
 	);
 }
 
-/** A labelled value in a panel. */
+/** A labelled value: label above it, or beside it on narrow screens. */
 export function Field({
 	label,
 	children,
 }: { label: string; children: ReactNode }) {
 	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<span className="hw-silk hw-glass-dim">{label}</span>
-			<span className="text-sm break-words">{children}</span>
+		<div className="flex min-w-0 flex-col gap-0.5 max-sm:flex-row max-sm:items-baseline max-sm:gap-2">
+			<span className="hw-silk hw-glass-dim max-sm:w-[5.75rem] max-sm:flex-none">
+				{label}
+			</span>
+			<span className="min-w-0 text-sm break-words">{children}</span>
 		</div>
 	);
 }

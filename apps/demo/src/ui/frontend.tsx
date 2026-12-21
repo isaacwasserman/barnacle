@@ -1,6 +1,6 @@
 import { ObservabilityPortal } from "@barnacle/react";
 import { createAuthClient } from "better-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 
@@ -15,11 +15,43 @@ const prefill = {
 	password: search.get("password"),
 };
 
+/**
+ * Local dev only: `?email=…&password=…` signs in (or signs up) on load, so a
+ * link can open a signed-in portal. The params leave the address bar at once.
+ */
+function takeLinkCredentials() {
+	if (!["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname))
+		return null;
+	const url = new URL(window.location.href);
+	const email = url.searchParams.get("email");
+	const password = url.searchParams.get("password");
+	if (!email || !password) return null;
+	url.searchParams.delete("email");
+	url.searchParams.delete("password");
+	window.history.replaceState(window.history.state, "", url);
+	return { email, password };
+}
+const linkCredentials = takeLinkCredentials();
+
 function SignIn() {
 	const [mode, setMode] = useState<"in" | "up">(prefill.email ? "in" : "up");
 	const [email, setEmail] = useState(prefill.email ?? "");
 	const [password, setPassword] = useState(prefill.password ?? "");
 	const [error, setError] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!linkCredentials) return;
+		const { email, password } = linkCredentials;
+		authClient.signIn.email({ email, password }).then(async (signIn) => {
+			if (!signIn.error) return;
+			const signUp = await authClient.signUp.email({
+				email,
+				password,
+				name: email.split("@")[0] ?? email,
+			});
+			if (signUp.error) setError(signIn.error.message ?? "Failed");
+		});
+	}, []);
 
 	async function submit(event: React.FormEvent) {
 		event.preventDefault();

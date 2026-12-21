@@ -25,6 +25,7 @@ import { limitsOf, readWithinBudget } from "../limits.js";
 import { parseMetricsQuery, runMetricsQuery } from "../metrics.js";
 import { PROJECT_ID, listObservationsV2 } from "../observations-api.js";
 import { readQuery } from "../read-budget.js";
+import { listScoresV3, scoresQuerySchema } from "../scores.js";
 import { jsonArrayHas, likeEscape } from "../sql.js";
 import type {
 	DBTables,
@@ -338,6 +339,25 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 		}),
 	);
 
+	const listScores = readEndpoint(
+		"/api/public/v3/scores",
+		{
+			method: "GET",
+			query: scoresQuerySchema.optional(),
+			metadata: {
+				openapi: {
+					summary: "List scores (Langfuse v3)",
+					description:
+						"Newest first, with cursor pagination. Barnacle stores no experiment, config, annotation queue or author scores, so a filter on `experimentId`, `configId`, `queueId` or `authorUserId` returns no scores.",
+				},
+			},
+		},
+		async (ctx) => {
+			const svc = svcOf(ctx);
+			return listScoresV3(svc.db, svc.dialect, ctx.query ?? {});
+		},
+	);
+
 	const listTraces = readEndpoint(
 		"/api/public/v2/traces",
 		{
@@ -630,6 +650,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 		listProjects,
 		listObservations,
 		metrics,
+		listScores,
 		listTraces,
 		getTrace,
 		listSessions,

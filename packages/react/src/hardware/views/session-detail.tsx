@@ -11,6 +11,7 @@ import {
 	formatNumber,
 } from "../../lib/format.js";
 import { fieldQuery, useNav } from "../../lib/portal-state.js";
+import { KeyIcon } from "../icons.js";
 import { Lcd } from "../lcd.js";
 import { Module } from "../module.js";
 import {
@@ -76,7 +77,7 @@ export function SessionSummary({
 				className={compact ? undefined : "mt-5"}
 				bodyClassName={
 					compact
-						? "grid grid-cols-2 gap-x-4 gap-y-2 p-2 sm:grid-cols-4"
+						? "grid grid-cols-1 gap-x-4 gap-y-1 p-2 sm:grid-cols-4 sm:gap-y-2"
 						: "grid grid-cols-1 gap-x-6 gap-y-3 p-3 md:grid-cols-3"
 				}
 			>
@@ -123,12 +124,9 @@ export function HwSessionDetailView({ id }: { id: string }) {
 		() => client("/api/public/v2/sessions/:id", { params: { id } }),
 		id,
 	);
-	const back = (
-		<PushButton onClick={() => go(["sessions"])}>◀ Sessions</PushButton>
-	);
 	if (state.error)
 		return (
-			<Module meta={back}>
+			<Module>
 				<SignalState state="error" title="No signal" onRetry={state.reload}>
 					{errorMessage(state.error)}
 				</SignalState>
@@ -137,7 +135,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 	const session = state.data;
 	if (!session)
 		return (
-			<Module meta={back}>
+			<Module>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -147,7 +145,6 @@ export function HwSessionDetailView({ id }: { id: string }) {
 			<div className="flex flex-col gap-2">
 				<Module ears>
 					<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-						{back}
 						<h1 className="hw-brand text-2xl">Session</h1>
 						<NamePlate className="min-w-48 flex-1">
 							<span className="font-mono">
@@ -202,7 +199,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 												{formatCost(trace.totalCost)}
 											</span>
 											<PushButton onClick={() => go(["traces", trace.id])}>
-												Open ▶
+												Open <KeyIcon name="next" />
 											</PushButton>
 										</>
 									}
