@@ -1222,7 +1222,7 @@ function observationBlock(
 		children: kids.length,
 		lane: 0,
 	};
-	const to = Math.max(at.to, at.from) + gap;
+	const to = Math.max(at.to, at.from + gap);
 	if (!kids.length || !unfolded.has(observation.id))
 		return { from: at.from, to, height: 1, items: [self] };
 	const below = packBlocks(
@@ -1259,7 +1259,7 @@ function traceBlock(
 	const at = spanOf(trace.timestamp, endOf(trace, now), now);
 	return {
 		from: Math.min(at.from, inner.from),
-		to: Math.max(at.to, inner.to) + 2 * gap,
+		to: Math.max(at.to, inner.to) + 4 * gap,
 		// Half a lane under each trace keeps the traces apart.
 		height: Math.max(1, inner.height) + 0.5,
 		items: [{ kind: "band", trace, lane: 0 }, ...inner.items],
@@ -1291,8 +1291,9 @@ function RowDetail({
 	onPreview: OnPreview;
 }) {
 	const { epoch, now, edge, ticks, span, laneWidth } = view;
-	// Clips are at least a few px wide, so blocks keep that much apart.
-	const gap = (span * 6) / Math.max(1, laneWidth);
+	// A clip is at least 3px wide. Blocks that only touch share a lane, so
+	// steps that run one after the other do not look parallel.
+	const gap = (span * 3) / Math.max(1, laneWidth);
 	const layout = packBlocks(
 		traces.map((t) =>
 			traceBlock(t, unfolded, now, gap, { from: edge - span, to: edge }),
