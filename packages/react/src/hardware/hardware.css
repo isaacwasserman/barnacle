@@ -1447,6 +1447,36 @@
 	font-size: 0.85em;
 }
 /* A toggle group: keys joined side by side in one recessed slot. */
+/*
+ * A count LCD with a small flush key on its right edge, in one frame. The key
+ * sits level with the glass, so the WebGL rig does not draw it.
+ */
+.hw-counter-group {
+	display: inline-flex;
+	align-items: stretch;
+	border-radius: 3px;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 1px 0 var(--hw-bevel-hi);
+}
+.barnacle-hw .hw-counter-group > .hw-lcd {
+	border-radius: 0;
+	box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.75);
+}
+.barnacle-hw[data-theme="light"] .hw-counter-group > .hw-lcd {
+	box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
+}
+.hw-counter-group > .hw-button,
+.hw-counter-group > .hw-button:hover,
+.hw-counter-group > .hw-button:active {
+	min-height: 0;
+	padding: 0 4px;
+	border-radius: 0;
+	transform: none;
+	box-shadow: inset 0 1px 0 var(--hw-bevel-hi), inset 1px 0 0 rgb(0 0 0 / 0.6);
+}
+.hw-counter-group > .hw-button:active {
+	box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55), inset 1px 0 0 rgb(0 0 0 / 0.6);
+}
 .hw-segment {
 	display: inline-flex;
 	padding: 2px;
@@ -1838,4 +1868,62 @@
 		transparent 50%
 	);
 	box-shadow: inset 0 0 0 1px #000, inset 0 0 14px rgb(0 0 0 / 0.9);
+}
+
+/* A key on a glass screen is part of the display: a flat lit patch, not a 3D key. */
+.barnacle-hw .hw-glass .hw-button {
+	transform: none;
+	filter: none;
+	text-shadow: none;
+	min-height: 24px;
+	padding: 0 8px;
+	border-radius: 2px;
+	color: var(--hw-glass-ink);
+	background: color-mix(in srgb, var(--hw-glass-ink) 8%, transparent);
+	box-shadow: none;
+	font-family: var(--hw-font-silk);
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: normal;
+	text-transform: none;
+	transition: color 120ms, background-color 120ms;
+}
+.barnacle-hw .hw-glass .hw-button:hover {
+	background: color-mix(in srgb, var(--hw-glass-ink) 15%, transparent);
+}
+.barnacle-hw
+	.hw-glass
+	:is(
+		.hw-button[aria-selected="true"],
+		.hw-button[aria-expanded="true"],
+		.hw-button[data-gl-pressed]
+	) {
+	color: var(--hw-glow);
+	background: color-mix(in srgb, var(--hw-glow) 20%, transparent);
+}
+.barnacle-hw .hw-glass .hw-icon-key {
+	width: 24px;
+	min-width: 24px;
+	height: 24px;
+	min-height: 24px;
+	padding: 0;
+}
+.barnacle-hw .hw-glass .hw-segment {
+	gap: 2px;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+.barnacle-hw .hw-glass .hw-button.hw-fold-key {
+	width: 16px;
+	min-width: 16px;
+	height: 16px;
+	min-height: 16px;
+	padding: 0;
+	font-size: 7px;
+	color: var(--hw-glass-ink);
+	background: color-mix(in srgb, var(--hw-glass-ink) 8%, transparent);
+}
+.barnacle-hw .hw-glass .hw-button.hw-fold-key[aria-expanded="true"] {
+	color: var(--hw-glow);
 }

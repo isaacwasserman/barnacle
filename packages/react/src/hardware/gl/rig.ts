@@ -94,7 +94,8 @@ function createProgram(gl: WebGL2RenderingContext) {
 }
 
 /**
- * Draws every `[data-gl]` control inside `root` as a lit 3D shape on `canvas`.
+ * Draws every `[data-gl]` control inside `root`, except the keys on a glass
+ * screen, as a lit 3D shape on `canvas`.
  * It returns a stop function, or null when WebGL2 is not available; the CSS
  * paint then stays.
  */
@@ -151,7 +152,9 @@ export function startLightRig(
 	const still = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
 	const scan = () => {
-		surfaces = Array.from(root.querySelectorAll("[data-gl]"));
+		surfaces = Array.from(root.querySelectorAll("[data-gl]")).filter(
+			(el) => !el.closest(".hw-glass"),
+		);
 	};
 
 	const readColors = () => {

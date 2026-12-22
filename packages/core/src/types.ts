@@ -115,6 +115,11 @@ export interface LimitsConfig {
 	maxTraceObservations?: number;
 	/** Most traces in `GET /sessions/:id`. Default 500. */
 	maxSessionTraces?: number;
+	/**
+	 * Largest trace export, as JSON. The export stops before it and says
+	 * `"truncated": true`. Default 1 GiB.
+	 */
+	maxExportBytes?: number;
 }
 
 /**

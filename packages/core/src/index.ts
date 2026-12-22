@@ -145,6 +145,7 @@ const configSchema = z.object({
 			maxResponseBytes: z.number().int().positive().optional(),
 			maxTraceObservations: z.number().int().positive().optional(),
 			maxSessionTraces: z.number().int().positive().optional(),
+			maxExportBytes: z.number().int().positive().optional(),
 		})
 		.optional(),
 	reads: z

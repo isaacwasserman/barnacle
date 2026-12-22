@@ -9,6 +9,7 @@ const DEFAULTS: Limits = {
 	maxResponseBytes: 32 * 1024 * 1024,
 	maxTraceObservations: 5000,
 	maxSessionTraces: 500,
+	maxExportBytes: 1024 * 1024 * 1024,
 };
 
 /** Room in `maxResponseBytes` for the fields around a list, such as `aliases`. */
@@ -131,6 +132,8 @@ function tooLarge(max: number) {
 
 /** Ingestion endpoints, which check `maxIngestionBytes` themselves. */
 const INGEST_PATHS = ["/api/public/otel/v1/traces", "/api/public/scores"];
+/** Streamed responses, which `maxExportBytes` limits. */
+const STREAM_PATHS = ["/api/public/export/traces"];
 
 /**
  * Wraps a handler with the body limits: a request body (except ingestion and
@@ -155,7 +158,12 @@ export function withBodyLimits(
 		}
 		const response = await handle(sized);
 		const type = response.headers.get("content-type") ?? "";
-		if (!type.includes("application/json") || !response.body) return response;
+		if (
+			!type.includes("application/json") ||
+			!response.body ||
+			STREAM_PATHS.some((p) => path.endsWith(p))
+		)
+			return response;
 		const body = await response.arrayBuffer();
 		if (body.byteLength <= limits.maxResponseBytes)
 			return new Response(body, response);

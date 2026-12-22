@@ -890,6 +890,92 @@ test("the SQL migrations have the schema's indexes", () => {
 	}
 });
 
+describe("trace export", () => {
+	const EXPORT = "/api/public/export/traces";
+
+	test("exports the traces of each trace list filter, with observations", async () => {
+		const { handler } = await seeded();
+		const queries = [
+			"",
+			"?q=name:support-chat",
+			"?q=level:ERROR",
+			"?environment=staging",
+			"?userId=user-a&tags=support",
+			`?fromTimestamp=${encodeURIComponent("2026-01-01T00:01:00.000Z")}`,
+		];
+		for (const query of queries) {
+			const list = await read(handler, `/api/public/v2/traces${query}`);
+			const file = await read(handler, `${EXPORT}${query}`);
+			expect(file.status).toBe(200);
+			expect(file.body.truncated).toBe(false);
+			const ids = file.body.data.map((t: { id: string }) => t.id);
+			expect(ids.sort()).toEqual(
+				list.body.data.map((t: { id: string }) => t.id).sort(),
+			);
+		}
+		const { body } = await read(handler, EXPORT);
+		expect(body.data.map((t: { id: string }) => t.id)).toEqual([T1, T2, T3]);
+		const detail = await read(handler, `/api/public/v2/traces/${T1}`);
+		expect(body.data[0].observations).toEqual(detail.body.observations);
+		expect(body.data[0].input).toBe("How do I reset my password?");
+	});
+
+	test("needs a reader", async () => {
+		const { handler } = await seeded();
+		expect((await read(handler, EXPORT, null)).status).toBe(401);
+	});
+
+	test("stops before maxExportBytes as valid JSON", async () => {
+		const { handler } = await seeded({ limits: { maxExportBytes: 2500 } });
+		const res = await handler.handle(
+			new Request(`http://localhost${MOUNT}${EXPORT}`, {
+				headers: { "x-test-user": "alice" },
+			}),
+		);
+		const text = await res.text();
+		expect(Buffer.byteLength(text)).toBeLessThan(2600);
+		const body = JSON.parse(text);
+		expect(body.truncated).toBe(true);
+		expect(body.data.length).toBeGreaterThan(0);
+		expect(body.data.length).toBeLessThan(3);
+	});
+
+	test("streams large exports in batches of about 8 MiB", async () => {
+		const { handler } = createTestService();
+		const big = JSON.stringify("x".repeat(900_000));
+		for (let request = 0; request < 4; request++) {
+			const spans = [0, 1, 2].map((n) => {
+				const i = request * 3 + n + 1;
+				return span({
+					traceId: i.toString(16).padStart(32, "a"),
+					spanId: i.toString(16).padStart(16, "b"),
+					name: "big",
+					startMs: i * 1000,
+					endMs: i * 1000 + 10,
+					attributes: { "langfuse.observation.output": big },
+				});
+			});
+			expect((await ingest(handler, exportRequest(spans))).status).toBe(200);
+		}
+		const res = await handler.handle(
+			new Request(`http://localhost${MOUNT}${EXPORT}`, {
+				headers: { "x-test-user": "alice" },
+			}),
+		);
+		expect(res.headers.get("content-disposition")).toContain("attachment");
+		const chunks: Uint8Array[] = [];
+		const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+		for (let next = await reader.read(); !next.done; next = await reader.read())
+			chunks.push(next.value);
+		expect(chunks.length).toBeGreaterThan(1);
+		for (const chunk of chunks)
+			expect(chunk.byteLength).toBeLessThan(8 * 1024 * 1024 + 2_000_000);
+		const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		expect(body.data).toHaveLength(12);
+		expect(body.truncated).toBe(false);
+	});
+});
+
 describe("aliases", () => {
 	test("registerAlias upserts on the target", async () => {
 		const { service } = createTestService();

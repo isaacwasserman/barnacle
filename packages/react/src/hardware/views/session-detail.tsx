@@ -1,5 +1,4 @@
-import type { SessionDetail } from "@barnacle/core/client";
-import type { ReactNode } from "react";
+import type { Score, SessionDetail } from "@barnacle/core/client";
 import { AliasProvider, AliasText } from "../../components/alias.js";
 import { CopyButton } from "../../components/copy-button.js";
 import { IoView } from "../../components/io-view.js";
@@ -9,6 +8,7 @@ import {
 	formatDateTime,
 	formatDuration,
 	formatNumber,
+	shortId,
 } from "../../lib/format.js";
 import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { KeyIcon } from "../icons.js";
@@ -26,15 +26,26 @@ import {
 	segCount,
 	segDuration,
 } from "../parts.js";
+import {
+	ScoreReadings,
+	ScoresPanel,
+	loadScores,
+	observationIdOf,
+	traceIdOf,
+	useSessionScores,
+} from "../scores.js";
 import { PushButton } from "../switch.js";
 
 /** The session's readouts and fields: `open` goes to a view they link to. */
 export function SessionSummary({
 	session,
+	scores = [],
 	open,
 	compact,
 }: {
 	session: SessionDetail;
+	/** The scores on the session itself, shown only when compact. */
+	scores?: Score[];
 	open: (path: string[], params?: Record<string, string>) => void;
 	/** Plain text in place of the readouts, in one dense panel. */
 	compact?: boolean;
@@ -112,6 +123,11 @@ export function SessionSummary({
 							))
 						: "–"}
 				</Field>
+				{compact && scores.length ? (
+					<Field label="Scores">
+						<ScoreReadings scores={scores} />
+					</Field>
+				) : null}
 			</Screen>
 		</>
 	);
@@ -124,6 +140,13 @@ export function HwSessionDetailView({ id }: { id: string }) {
 		() => client("/api/public/v2/sessions/:id", { params: { id } }),
 		id,
 	);
+	const sessionScores = useSessionScores(id);
+	const traceIds = state.data?.traces.map((trace) => trace.id) ?? [];
+	const traceScores =
+		useAsync(
+			() => loadScores(client, { traceIds }),
+			`${id}:${traceIds.join(",")}`,
+		).data ?? [];
 	if (state.error)
 		return (
 			<Module inset>
@@ -156,60 +179,90 @@ export function HwSessionDetailView({ id }: { id: string }) {
 						</span>
 					</div>
 					<SessionSummary session={session} open={go} />
+					<ScoresPanel scores={sessionScores ?? []} className="mt-5" />
 				</Module>
 
 				<Module title="Conversation" inset>
 					<ol className="flex flex-col gap-4">
-						{session.traces.map((trace, index) => (
-							<li key={trace.id}>
-								<Screen
-									title={
-										<span className="flex items-center gap-3">
-											<Lcd
-												value={String(index + 1)}
-												cells={2}
-												size={12}
-												label={`Turn ${index + 1}`}
-											/>
-											<button
-												type="button"
-												className="hw-glow-text text-sm font-medium normal-case"
-												onClick={() => go(["traces", trace.id])}
-											>
-												{trace.name ? <AliasText text={trace.name} /> : "Trace"}
-											</button>
-										</span>
-									}
-									meta={
-										<>
-											<LevelLed level={trace.level} />
-											<TagChips
-												tags={trace.tags}
-												onSelect={(tag) =>
-													go(["traces"], { q: fieldQuery("tag", tag) })
-												}
-											/>
-											<span className="hw-glass-dim text-xs whitespace-nowrap">
-												{formatDateTime(trace.timestamp)}
+						{session.traces.map((trace, index) => {
+							const scores = traceScores.filter(
+								(score) => traceIdOf(score) === trace.id,
+							);
+							return (
+								<li key={trace.id}>
+									<Screen
+										title={
+											<span className="flex items-center gap-3">
+												<Lcd
+													value={String(index + 1)}
+													cells={2}
+													size={12}
+													label={`Turn ${index + 1}`}
+												/>
+												<button
+													type="button"
+													className="hw-glow-text text-sm font-medium normal-case"
+													onClick={() => go(["traces", trace.id])}
+												>
+													{trace.name ? (
+														<AliasText text={trace.name} />
+													) : (
+														"Trace"
+													)}
+												</button>
 											</span>
-											<span className="text-xs whitespace-nowrap">
-												{formatDuration(trace.latencyMs)}
-											</span>
-											<span className="hw-cost text-xs whitespace-nowrap">
-												{formatCost(trace.totalCost)}
-											</span>
-											<PushButton onClick={() => go(["traces", trace.id])}>
-												Open <KeyIcon name="next" />
-											</PushButton>
-										</>
-									}
-									bodyClassName="grid grid-cols-1 gap-x-8 px-3 lg:grid-cols-2"
-								>
-									<IoView label="Input" value={trace.input} />
-									<IoView label="Output" value={trace.output} />
-								</Screen>
-							</li>
-						))}
+										}
+										meta={
+											<>
+												<LevelLed level={trace.level} />
+												<TagChips
+													tags={trace.tags}
+													onSelect={(tag) =>
+														go(["traces"], { q: fieldQuery("tag", tag) })
+													}
+												/>
+												<span className="hw-glass-dim text-xs whitespace-nowrap">
+													{formatDateTime(trace.timestamp)}
+												</span>
+												<span className="text-xs whitespace-nowrap">
+													{formatDuration(trace.latencyMs)}
+												</span>
+												<span className="hw-cost text-xs whitespace-nowrap">
+													{formatCost(trace.totalCost)}
+												</span>
+												<ScoreReadings
+													scores={scores}
+													detailed
+													subjectOf={(score) => {
+														const observationId = observationIdOf(score);
+														return observationId ? (
+															<button
+																type="button"
+																className="hw-glow-text text-xs"
+																onClick={() =>
+																	go(["traces", trace.id], {
+																		obs: observationId,
+																	})
+																}
+															>
+																on observation {shortId(observationId)}
+															</button>
+														) : null;
+													}}
+												/>
+												<PushButton onClick={() => go(["traces", trace.id])}>
+													Open <KeyIcon name="next" />
+												</PushButton>
+											</>
+										}
+										bodyClassName="grid grid-cols-1 gap-x-8 px-3 lg:grid-cols-2"
+									>
+										<IoView label="Input" value={trace.input} />
+										<IoView label="Output" value={trace.output} />
+									</Screen>
+								</li>
+							);
+						})}
 					</ol>
 				</Module>
 			</div>

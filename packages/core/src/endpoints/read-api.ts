@@ -20,13 +20,14 @@ import {
 	traceSummarySchema,
 	userSummarySchema,
 } from "../dto.js";
+import { exportStream } from "../export.js";
 import { traceSearch } from "../filter.js";
 import { limitsOf, readWithinBudget } from "../limits.js";
 import { parseMetricsQuery, runMetricsQuery } from "../metrics.js";
 import { PROJECT_ID, listObservationsV2 } from "../observations-api.js";
 import { readQuery } from "../read-budget.js";
 import { listScoresV3, scoresQuerySchema } from "../scores.js";
-import { jsonArrayHas, likeEscape } from "../sql.js";
+import { type Dialect, afterRow, jsonArrayHas, likeEscape } from "../sql.js";
 import type {
 	DBTables,
 	Db,
@@ -113,6 +114,39 @@ function traceScope(scope: Scope | undefined) {
 			parts.push(eb("traces.environment", "in", environments));
 		return parts.length ? eb.and(parts) : sql<SqlBool>`1 = 1`;
 	};
+}
+
+const traceFilterQuery = {
+	q: z
+		.string()
+		.optional()
+		.describe("Lucene-style search, e.g. `name:chat level:ERROR`"),
+	name: z.string().optional(),
+	userId: z.string().optional(),
+	sessionId: z.string().optional(),
+	release: z.string().optional(),
+	version: z.string().optional(),
+	tags: multi,
+};
+
+type TraceFilter = Scope & {
+	[K in keyof typeof traceFilterQuery]?: z.infer<(typeof traceFilterQuery)[K]>;
+};
+
+/** The `WHERE` of the trace list and the trace export. */
+function traceFilter(dialect: Dialect, query: TraceFilter | undefined) {
+	const scope = traceScope(query);
+	const search = traceSearch(dialect, query?.q);
+	const tags = many(query?.tags);
+	return (eb: TraceEb) =>
+		eb.and([
+			scope(eb),
+			...(search ? [search(eb)] : []),
+			...(["name", "userId", "sessionId", "release", "version"] as const)
+				.filter((field) => query?.[field] !== undefined)
+				.map((field) => eb(`traces.${field}`, "=", query?.[field] as string)),
+			...tags.map((tag) => jsonArrayHas(dialect, sql.ref("traces.tags"), tag)),
+		]);
 }
 
 function num(value: unknown): number {
@@ -210,13 +244,6 @@ async function userIdsBySession(db: Db, sessionIds: string[]) {
  * traces, sessions and users. A request authenticates with the Langfuse key
  * pair or with the host's signed-in user.
  */
-/** Keyset paging: the rows after `[at, id]` in `column`, then id, order. */
-function afterRow(column: string, row: [unknown, string] | undefined) {
-	if (!row) return sql<SqlBool>`1 = 1`;
-	const [at, id] = row;
-	const c = sql.ref(column);
-	return sql<SqlBool>`(${c} > ${at} or (${c} = ${at} and ${sql.ref("id")} > ${id}))`;
-}
 
 export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 	// biome-ignore lint/suspicious/noExplicitAny: passthrough over defineEndpoint's generic signature
@@ -365,16 +392,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 			query: z
 				.object({
 					...scopeQuery,
-					q: z
-						.string()
-						.optional()
-						.describe("Lucene-style search, e.g. `name:chat level:ERROR`"),
-					name: z.string().optional(),
-					userId: z.string().optional(),
-					sessionId: z.string().optional(),
-					release: z.string().optional(),
-					version: z.string().optional(),
-					tags: multi,
+					...traceFilterQuery,
 					orderBy: z.string().optional().describe("e.g. `timestamp.desc`"),
 				})
 				.optional(),
@@ -386,22 +404,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 			const query = ctx.query;
 			const { page, limit, offset } = pageOf(query);
 			const { column, direction } = traceOrder(query?.orderBy);
-			const scope = traceScope(query);
-			const search = traceSearch(dialect, query?.q);
-			const tags = many(query?.tags);
-			const where = (eb: TraceEb) =>
-				eb.and([
-					scope(eb),
-					...(search ? [search(eb)] : []),
-					...(["name", "userId", "sessionId", "release", "version"] as const)
-						.filter((field) => query?.[field] !== undefined)
-						.map((field) =>
-							eb(`traces.${field}`, "=", query?.[field] as string),
-						),
-					...tags.map((tag) =>
-						jsonArrayHas(dialect, sql.ref("traces.tags"), tag),
-					),
-				]);
+			const where = traceFilter(dialect, query);
 			const rows = await db
 				.selectFrom("traces")
 				.selectAll()
@@ -425,6 +428,45 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 					rows.flatMap((r) => [r.id, r.name, r.userId, r.sessionId]),
 				),
 			};
+		},
+	);
+
+	// Not a readEndpoint: the stream outlives the handler, so each batch takes
+	// its own read connection.
+	const exportTraces = defineEndpoint(
+		"/api/public/export/traces",
+		{
+			method: "GET",
+			query: z
+				.object({
+					fromTimestamp: scopeQuery.fromTimestamp,
+					toTimestamp: scopeQuery.toTimestamp,
+					environment: scopeQuery.environment,
+					...traceFilterQuery,
+				})
+				.optional(),
+			metadata: {
+				openapi: {
+					tags: ["Read API"],
+					security: [{ langfuseBasic: [] }, { sessionCookie: [] }],
+					summary:
+						"Download traces with their observations (Barnacle extension)",
+					description:
+						'The traces that the filters of `GET /v2/traces` select, oldest first, as one streamed JSON file: `{"data": [trace with observations, ...], "truncated": false}`. The file stops before `limits.maxExportBytes` and then says `"truncated": true`. A file that does not parse was cut by a failed download.',
+				},
+			},
+		},
+		async (ctx) => {
+			const svc = svcOf(ctx);
+			await requireReader(svc, headersOf(ctx));
+			const where = traceFilter(svc.dialect, ctx.query);
+			return new Response(exportStream(svc, where), {
+				headers: {
+					"content-type": "application/json",
+					"content-disposition": 'attachment; filename="traces.json"',
+					"cache-control": "no-store",
+				},
+			});
 		},
 	);
 
@@ -652,6 +694,7 @@ export function createReadApiEndpoints(defineEndpoint: DefineBarnacleEndpoint) {
 		metrics,
 		listScores,
 		listTraces,
+		exportTraces,
 		getTrace,
 		listSessions,
 		getSession,
