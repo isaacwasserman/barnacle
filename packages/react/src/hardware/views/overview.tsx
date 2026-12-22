@@ -5,6 +5,7 @@ import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { LedLadder } from "../led.js";
 import { Module } from "../module.js";
 import {
+	RangeKnob,
 	Readout,
 	Screen,
 	SignalState,
@@ -22,36 +23,77 @@ export function HwOverviewView() {
 		() => loadOverview(client, scope.from, scope.env),
 		JSON.stringify([scope.from, scope.env]),
 	);
-	if (state.error)
-		return (
-			<Module title="Overview">
-				<SignalState state="error" title="No signal" onRetry={state.reload}>
-					{errorMessage(state.error)}
-				</SignalState>
+	const data = state.data?.totals.traces ? state.data : undefined;
+	return (
+		<div className="flex flex-col gap-2">
+			<Module title="Totals" ears>
+				<div className="flex items-start gap-6 max-sm:flex-col max-sm:items-end max-sm:gap-3">
+					<div className="min-w-0 flex-1 max-sm:w-full">
+						{state.error ? (
+							<SignalState
+								state="error"
+								title="No signal"
+								onRetry={state.reload}
+							>
+								{errorMessage(state.error)}
+							</SignalState>
+						) : state.data === undefined ? (
+							<SignalState state="loading" title="Loading" />
+						) : data ? (
+							<Totals data={data} />
+						) : (
+							<SignalState state="empty" title="No traces">
+								Send traces with a Langfuse SDK, or turn the range knob to a
+								longer time range.
+							</SignalState>
+						)}
+					</div>
+					<RangeKnob />
+				</div>
 			</Module>
-		);
-	if (state.data === undefined)
-		return (
-			<Module title="Overview">
-				<SignalState state="loading" title="Loading" />
-			</Module>
-		);
-	if (!state.data?.totals.traces)
-		return (
-			<Module title="Overview">
-				<SignalState state="empty" title="No traces">
-					Send traces with a Langfuse SDK, or turn the range knob to a longer
-					time range.
-				</SignalState>
-			</Module>
-		);
-	return <Overview data={state.data} />;
+			{data && !state.error ? <Overview data={data} /> : null}
+		</div>
+	);
+}
+
+function Totals({ data: { totals } }: { data: OverviewData }) {
+	const errorRate = (totals.errors / totals.traces) * 100;
+	return (
+		<div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
+			<Readout
+				label="Traces"
+				reading={segCount(totals.traces)}
+				hint={`${formatNumber(totals.observations)} observations`}
+			/>
+			<Readout
+				label="Errors"
+				reading={segCount(totals.errors)}
+				tint="red"
+				hint={`${errorRate.toFixed(1)}% of traces`}
+			/>
+			<Readout label="Cost" reading={segCost(totals.totalCost)} tint="blue" />
+			<Readout
+				label="Tokens"
+				reading={segCount(totals.totalTokens)}
+				tint="green"
+				hint={`${formatNumber(totals.inputTokens, true)} in${totals.cachedTokens ? ` (${formatNumber(totals.cachedTokens, true)} cached)` : ""}, ${formatNumber(totals.outputTokens, true)} out`}
+			/>
+			<Readout
+				label="Duration p50"
+				reading={segDuration(totals.latencyP50Ms)}
+				hint={`p95 ${formatDuration(totals.latencyP95Ms)}`}
+			/>
+			<Readout
+				label="Users"
+				reading={segCount(totals.users)}
+				hint={`${formatNumber(totals.sessions)} sessions`}
+			/>
+		</div>
+	);
 }
 
 function Overview({ data }: { data: OverviewData }) {
 	const { go } = useNav();
-	const { totals } = data;
-	const errorRate = (totals.errors / totals.traces) * 100;
 	const models = [...data.models].sort((a, b) => b.totalCost - a.totalCost);
 	const maxModelCost = Math.max(0, ...models.map((m) => m.totalCost));
 	const rates = data.names.map((row) =>
@@ -68,43 +110,6 @@ function Overview({ data }: { data: OverviewData }) {
 
 	return (
 		<div className="flex flex-col gap-2">
-			<Module title="Totals" ears>
-				<div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
-					<Readout
-						label="Traces"
-						reading={segCount(totals.traces)}
-						hint={`${formatNumber(totals.observations)} observations`}
-					/>
-					<Readout
-						label="Errors"
-						reading={segCount(totals.errors)}
-						tint="red"
-						hint={`${errorRate.toFixed(1)}% of traces`}
-					/>
-					<Readout
-						label="Cost"
-						reading={segCost(totals.totalCost)}
-						tint="blue"
-					/>
-					<Readout
-						label="Tokens"
-						reading={segCount(totals.totalTokens)}
-						tint="green"
-						hint={`${formatNumber(totals.inputTokens, true)} in${totals.cachedTokens ? ` (${formatNumber(totals.cachedTokens, true)} cached)` : ""}, ${formatNumber(totals.outputTokens, true)} out`}
-					/>
-					<Readout
-						label="Duration p50"
-						reading={segDuration(totals.latencyP50Ms)}
-						hint={`p95 ${formatDuration(totals.latencyP95Ms)}`}
-					/>
-					<Readout
-						label="Users"
-						reading={segCount(totals.users)}
-						hint={`${formatNumber(totals.sessions)} sessions`}
-					/>
-				</div>
-			</Module>
-
 			<Module title="Activity" bodyClassName="pt-1">
 				<Spectrum days={data.daily} />
 			</Module>

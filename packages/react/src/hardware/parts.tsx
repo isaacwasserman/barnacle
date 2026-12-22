@@ -8,8 +8,11 @@ import {
 	useState,
 } from "react";
 import { formatNumber } from "../lib/format.js";
+import { useNav } from "../lib/portal-state.js";
+import { TIME_RANGES } from "../lib/time-range.js";
 import { cn } from "../lib/utils.js";
 import { KeyIcon, SmoothGlyph } from "./icons.js";
+import { Knob } from "./knob.js";
 import { Lcd, type LcdProps } from "./lcd.js";
 import { Led } from "./led.js";
 import { PushButton } from "./switch.js";
@@ -440,29 +443,30 @@ export function KeyGroup<T extends string>({
 	onChange: (value: T) => void;
 }) {
 	return (
-		<fieldset className="inline-flex min-w-0 flex-col gap-1.5">
-			<legend className="hw-silk hw-silk-dim mb-1.5">{label}</legend>
-			{/* As tall as a fader, so legends line up in a row of controls. */}
-			<div className="flex min-h-[42px] items-center">
-				<div className="hw-segment flex w-full">
-					{options.map((o) => {
-						const on = o.value === value;
-						return (
-							<button
-								key={o.value}
-								type="button"
-								aria-pressed={on}
-								data-gl="key"
-								data-gl-pressed={on ? "" : undefined}
-								className="hw-button hw-silk flex-1 whitespace-nowrap"
-								onClick={() => onChange(o.value)}
-							>
-								<Led on={on} color={o.led ?? "amber"} size={6} />
-								{o.label}
-							</button>
-						);
-					})}
-				</div>
+		<fieldset className="inline-flex min-w-0 items-center gap-3">
+			{/* A legend cannot sit in a flex row, so a span shows the label. */}
+			<legend className="sr-only">{label}</legend>
+			<span aria-hidden className="hw-silk hw-silk-dim">
+				{label}
+			</span>
+			<div className="hw-segment flex">
+				{options.map((o) => {
+					const on = o.value === value;
+					return (
+						<button
+							key={o.value}
+							type="button"
+							aria-pressed={on}
+							data-gl="key"
+							data-gl-pressed={on ? "" : undefined}
+							className="hw-button hw-silk flex-1 whitespace-nowrap"
+							onClick={() => onChange(o.value)}
+						>
+							<Led on={on} color={o.led ?? "amber"} size={6} />
+							{o.label}
+						</button>
+					);
+				})}
 			</div>
 		</fieldset>
 	);
@@ -672,5 +676,26 @@ export function Field({
 			</span>
 			<span className="min-w-0 text-sm break-words">{children}</span>
 		</div>
+	);
+}
+
+const RANGE_OPTIONS = TIME_RANGES.map((r) => ({
+	value: r.value,
+	label: r.value === "all" ? "ALL" : r.value.toUpperCase(),
+}));
+
+/** The time range of the portal's scope, for a view's filter row. */
+export function RangeKnob() {
+	const { scope, setScope } = useNav();
+	return (
+		<Knob
+			label="Range"
+			hideLabel
+			size={30}
+			options={RANGE_OPTIONS}
+			value={scope.range}
+			onChange={(range: string) => setScope({ range })}
+			defaultValue="7d"
+		/>
 	);
 }

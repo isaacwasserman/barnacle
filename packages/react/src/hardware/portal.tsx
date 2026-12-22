@@ -7,10 +7,8 @@ import {
 	usePortalState,
 } from "../lib/portal-state.js";
 import { type PortalTheme, usePortalTheme } from "../lib/theme.js";
-import { TIME_RANGES } from "../lib/time-range.js";
 import { cn } from "../lib/utils.js";
 import { BrandScreen } from "./brand-screen.js";
-import { Knob } from "./knob.js";
 import { Module } from "./module.js";
 import { PresetBrowser, Screen, SignalState } from "./parts.js";
 import { HardwareRoot } from "./root.js";
@@ -35,12 +33,7 @@ export type ObservabilityPortalProps = PortalProps & {
 	className?: string;
 };
 
-const RANGE_KNOB: { value: string; label: string }[] = TIME_RANGES.map((r) => ({
-	value: r.value,
-	label: r.value === "all" ? "ALL" : r.value.toUpperCase(),
-}));
-
-/** Sections whose data follows the environment; all but the Timeline follow the time range too. */
+/** Sections whose data follows the environment. */
 const SCOPED = new Set(["overview", "traces", "sessions", "users", "timeline"]);
 
 function View({
@@ -77,7 +70,10 @@ export function ObservabilityPortal({
 	const { theme, setTheme } = usePortalTheme(forcedTheme);
 	const { client, nav, environments, mcpUrl, status, section, signInUrl } =
 		usePortalState({ baseUrl, requestInit });
-	const filters = SCOPED.has(section) && nav.route.path.length <= 1;
+	// A choice of one environment is no choice; a selected one stays so it can be cleared.
+	const envFilter = (environments.data?.length ?? 0) > 1 || !!nav.scope.env;
+	const filters =
+		SCOPED.has(section) && nav.route.path.length <= 1 && envFilter;
 	const envOptions = [
 		{ value: "", label: "All" },
 		...(environments.data ?? []).map((env) => ({ value: env, label: env })),
@@ -159,28 +155,13 @@ export function ObservabilityPortal({
 									className="min-w-0 lg:flex-1"
 									bodyClassName="flex flex-1 items-center"
 								>
-									<div className="flex w-full items-center gap-x-8">
-										<PresetBrowser
-											className="flex-1"
-											label="Environment"
-											value={nav.scope.env}
-											options={envOptions}
-											onChange={(env) => nav.setScope({ env })}
-										/>
-										{/* The timeline has its own time controls. */}
-										{section === "timeline" ? null : (
-											<div className="flex-none">
-												<Knob
-													label="Range"
-													size={38}
-													options={RANGE_KNOB}
-													value={nav.scope.range}
-													onChange={(range: string) => nav.setScope({ range })}
-													defaultValue="7d"
-												/>
-											</div>
-										)}
-									</div>
+									<PresetBrowser
+										className="flex-1"
+										label="Environment"
+										value={nav.scope.env}
+										options={envOptions}
+										onChange={(env) => nav.setScope({ env })}
+									/>
 								</Module>
 							) : null}
 						</div>

@@ -440,3 +440,36 @@ test("the live view shows a row per session with its traces, and pins a row", as
 	await act(async () => root.unmount());
 	delete responses[livePath];
 });
+
+test("the environment filter shows only when there is a choice", async () => {
+	window.location.hash = "#/traces";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const has = (text: string) => container.textContent?.includes(text);
+	const mount = async () => {
+		const root = createRoot(container);
+		await act(async () =>
+			root.render(<ObservabilityPortal baseUrl="/api/obs/" />),
+		);
+		await settle();
+		return root;
+	};
+
+	let root = await mount();
+	expect(has("Range")).toBe(true);
+	expect(has("Environment")).toBe(false);
+	await act(async () => root.unmount());
+
+	const metrics = responses["/api/obs/api/public/v2/metrics"];
+	responses["/api/obs/api/public/v2/metrics"] = {
+		data: [
+			{ environment: "default", count_count: 1 },
+			{ environment: "staging", count_count: 1 },
+		],
+	};
+	root = await mount();
+	expect(has("Environment")).toBe(true);
+	await act(async () => root.unmount());
+	responses["/api/obs/api/public/v2/metrics"] = metrics;
+	container.remove();
+});

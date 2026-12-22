@@ -284,7 +284,7 @@ The **Timeline** section (`#/timeline`) shows traces on a time axis. By default 
 
 Before the live window, the timeline shows history: the rows with traces nearest the middle of the view. It reads them again when you pan or zoom past what it has, and live requests stop until you go back to now. The **Rows** counter then counts the rows in that read.
 
-The Timeline section has no **Range** knob: it has its own time controls.
+The **Range** knob sits in the filter row of the Overview, Traces, Sessions, and Users sections. The Timeline has no **Range** knob: it has its own time controls. The **Environment** selector shows above the sections only when there are two or more environments.
 
 The portal uses the server's `config.live.transport`: an SSE stream, or a poll each `intervalMs`. A hidden page stops all live requests, and goes on from its cursor when it shows again.
 
