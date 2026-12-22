@@ -181,6 +181,9 @@
 	/* React listens for taps at its root, so iOS would flash the whole app on each tap. The controls show their own press. */
 	-webkit-tap-highlight-color: transparent;
 }
+.barnacle-hw.hw-layer {
+	display: contents;
+}
 /* A box whose seven-segment display shrinks to fit its width. */
 .hw-fit {
 	container-type: inline-size;

@@ -63,7 +63,7 @@ import {
 	SignalState,
 	Strip,
 } from "../parts.js";
-import { HardwareRoot } from "../root.js";
+import { HardwareLayer, HardwareRoot } from "../root.js";
 import {
 	observationIdOf,
 	useSessionScores,
@@ -1566,14 +1566,16 @@ function PreviewPopover({
 		return (
 			<Dialog.Root open={!!body} onOpenChange={onOpenChange}>
 				<Dialog.Portal>
-					<Dialog.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
-					<Dialog.Content
-						className="hw-drawer fixed inset-x-0 bottom-0 z-50"
-						aria-describedby={undefined}
-					>
-						<Dialog.Title className="sr-only">Preview</Dialog.Title>
-						{inner}
-					</Dialog.Content>
+					<HardwareLayer>
+						<Dialog.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
+						<Dialog.Content
+							className="hw-drawer fixed inset-x-0 bottom-0 z-50"
+							aria-describedby={undefined}
+						>
+							<Dialog.Title className="sr-only">Preview</Dialog.Title>
+							{inner}
+						</Dialog.Content>
+					</HardwareLayer>
 				</Dialog.Portal>
 			</Dialog.Root>
 		);
@@ -1581,15 +1583,17 @@ function PreviewPopover({
 		<Popover.Root open={!!body} onOpenChange={onOpenChange}>
 			<Popover.Anchor virtualRef={anchor} />
 			<Popover.Portal>
-				<Popover.Content
-					className="hw-popover z-50 w-[min(34rem,calc(100vw-16px))]"
-					side={y > window.innerHeight / 2 ? "top" : "bottom"}
-					align="start"
-					sideOffset={8}
-					collisionPadding={8}
-				>
-					{inner}
-				</Popover.Content>
+				<HardwareLayer>
+					<Popover.Content
+						className="hw-popover z-50 w-[min(34rem,calc(100vw-16px))]"
+						side={y > window.innerHeight / 2 ? "top" : "bottom"}
+						align="start"
+						sideOffset={8}
+						collisionPadding={8}
+					>
+						{inner}
+					</Popover.Content>
+				</HardwareLayer>
 			</Popover.Portal>
 		</Popover.Root>
 	);
