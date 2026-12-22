@@ -1,5 +1,45 @@
 # @barnacle/react
 
+## 0.8.0
+
+### Minor Changes
+
+- 1092b9c: The portal has a new look: a rack of studio hardware, with brushed-metal panels, keys, knobs, switches, LEDs, and glass displays. A WebGL2 canvas gives the keys, knobs, and switches light and depth; without WebGL2 the portal uses CSS only.
+
+  Breaking for custom styles: the portal root is now `.barnacle-hw`, not `.barnacle`, and you change its colors and fonts with `--hw-*` variables. The `--bn-*` variables no longer change the portal. The `ObservabilityPortal` props do not change.
+
+- 47c1992: New **Timeline** section in the portal (`#/timeline`): by default a live timeline of incoming traces that scrolls, with one row for each session, user, or trace name. Rows unfold to show the observations of each trace directly under it, and observations unfold one level at a time. A click on a row, trace, or observation shows a small copy of its page (a dense summary, the trace's tracks with an inspector, or the session's traces), as a popover or, on a phone, a drawer, with a key that opens the page in a new tab. The trace page's tracks and summary, and the session summary, have a compact form for it. The name column has a drag handle to change its width. It has a filter, sticky or newest rows, errors first, pins, and a count of the active rows. It streams over SSE or polls, as `config.live.transport` says, and it stops its requests when the page is hidden. Zoom with a fader or a pinch toward the point under it; drag or scroll sideways to look back in time. **Go to** centers the timeline on any date and time, and before the live window it shows history. Traces stay open up to the now line until their root span arrives. Row names, trace names, and preview titles show their aliases. An alias target now matches only a whole id, so `user-1` no longer shows its alias inside `user-10`. The Range knob moved from the header into the filter row of each section (the Totals panel on the Overview), and the Timeline has none. The Environment selector shows only when there are two or more environments. The Level keys have their label beside them. Also, on a phone the theme switch sits beside the nameplate. Observation tracks, live and in the trace view, show an icon for each observation type. On narrow screens, panels have no rack ears. New `--hw-name-0` to `--hw-name-7` variables set the trace name colors.
+- abd1970: The portal shows scores and user feedback. A new Scores section lists every score, newest first, with a filter by name, and opens the trace, observation, or session of a score. Each score shows as its name and its value: True or False, a number, or a chip for a category. The traces list shows each trace's scores. Trace and session pages show their scores in a Scores screen below the summary, one line for each score with its value, its comment, and the observation it is on; a click on a comment shows all of it with the score's time, source, and metadata. An observation's inspector lists its scores, and each turn of a session shows its trace's scores in its title bar. `@barnacle/core/client` exports the `Score` type. Keys on a glass display, such as Copy JSON, the Pretty and JSON keys, and the fold keys of the timeline, are flat lit patches, not 3D keys.
+- 57f65be: The traces view has an export key beside the trace count. It downloads the traces of the current search, level, time range and environment as one JSON file.
+
+### Patch Changes
+
+- 92c8db0: Give the portal's list pages (traces, sessions, users, scores) one shared design:
+
+  - The column labels are engraved on the panel above the screen. On the traces list a label sorts the list, and you can drag the edge of a column to resize it. The widths are kept in the browser.
+  - Each row has a lamp at its left: red for an error, amber for a warning.
+  - Rows are two lines high. The time column shows the clock time, with the full date in its tooltip.
+  - The count of results is the last item on the filter row, with the export key next to it. The Level keys are gone: type `level:ERROR` in the search.
+  - The LED meters in the list columns are gone.
+  - The pager and the empty state use the same blue LCDs as the rest of the page. An empty list shows its message on the screen itself.
+
+- e2b2871: Refine the hardware skin so that all parts follow one style:
+
+  - The Overview **Totals** panel has a vintage VU meter for the error rate, in place of the error percentage under **Errors**.
+  - The light theme is brushed silver. In it, glass displays (tables, timelines, the inspector) stay dark, as the LCDs do.
+  - Tags are square legend tabs in the panel font, not rounded pills. The MCP page text sits on the endpoint display.
+  - The main unit of each page is held by rack ears. Units that share a row share one pair of ears. Secondary panels and status panels are held by screws and line up between the ears.
+  - All parts take their light from the top left and cast their shadows down and to the right, in CSS and in the WebGL light rig.
+  - Lamps follow one rule. A lamp in a latched key is amber. A status lamp is green for OK or live, amber for busy or warning, and red for an error. An empty display has its lamp off.
+
+- cde22ac: In the Timeline, an unfolded row no longer puts each step of a trace in a new lane when the step starts just after the one before it ends. Steps that run one after the other share a lane, so they no longer look parallel.
+- 29a2583: On the Overview **Totals** panel, the error-rate meter takes the place of the **Errors** count. It is as wide and as high as the other counts, with its label on top. The range knob is vertically centered. The red LED on VU meters now shows at the top right of the face.
+- Updated dependencies [47c1992]
+- Updated dependencies [abd1970]
+- Updated dependencies [57f65be]
+- Updated dependencies [363342d]
+  - @barnacle/core@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes
