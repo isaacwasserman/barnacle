@@ -67,7 +67,7 @@ function inline(text: string): ReactNode[] {
 		if (piece.length > 2 && piece.startsWith("`"))
 			return (
 				// biome-ignore lint/suspicious/noArrayIndexKey: pieces have no stable id
-				<code key={i} className="bg-sunk px-1 font-mono text-[13px]">
+				<code key={i} className="bg-glass px-1 font-mono text-[13px]">
 					<AliasText text={piece.slice(1, -1)} />
 				</code>
 			);
@@ -93,7 +93,7 @@ export function Markdown({ text }: { text: string }) {
 					return (
 						<pre
 							key={key}
-							className="overflow-x-auto bg-sunk px-3 py-2 font-mono text-[13px] leading-relaxed"
+							className="overflow-x-auto bg-glass px-3 py-2 font-mono text-[13px] leading-relaxed"
 						>
 							{block.text}
 						</pre>

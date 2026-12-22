@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { cn } from "../lib/utils.js";
+import { Disclosure } from "../ui/disclosure.js";
 import { AliasText } from "./alias.js";
-import { Glyph } from "./glyph.js";
 
 function Primitive({ value }: { value: unknown }) {
-	if (value === null) return <span className="text-faint">null</span>;
+	if (value === null) return <span className="text-dim">null</span>;
 	if (typeof value === "string")
 		return (
-			<span className="break-all whitespace-pre-wrap text-ink-soft">
+			<span className="break-all whitespace-pre-wrap text-ink">
 				"<AliasText text={value} />"
 			</span>
 		);
@@ -44,20 +44,14 @@ function Node({
 		: `{${entries.length}}`;
 	return (
 		<div className={cn(depth > 0 && "pl-4")}>
-			<button
-				type="button"
+			<Disclosure
+				open={open}
 				onClick={() => setOpen((o) => !o)}
-				className="-ml-4 inline-flex items-center gap-1 text-left hover:text-ink"
-				aria-expanded={open}
+				className="-ml-4 inline-flex gap-1"
 			>
-				<Glyph
-					name={open ? "down" : "right"}
-					size={1.5}
-					className="w-2.5 text-dim"
-				/>
 				{label}
-				<span className="text-faint">{summary}</span>
-			</button>
+				<span className="text-dim">{summary}</span>
+			</Disclosure>
 			{open ? (
 				<div className="border-l border-line">
 					{entries.map(([key, child]) => (

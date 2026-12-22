@@ -99,3 +99,22 @@ export function formatTick(ms: number, step: number) {
 	if (step < 60_000) return `${Number((ms / 1000).toFixed(2))}s`;
 	return `${Number((ms / 60_000).toFixed(1))}m`;
 }
+
+/** "GENERATION" → "Generation". */
+export function typeLabel(type: string): string {
+	return type.charAt(0) + type.slice(1).toLowerCase();
+}
+
+const READABLE_FIELD =
+	/"(?:text|content|question|answer|error|message|output)"\s*:\s*"((?:[^"\\]|\\.)+)/;
+
+/** The first text value in a JSON preview, which the server cuts at a fixed length. */
+export function readablePreview(text: string): string {
+	if (!/^[[{]/.test(text)) return text;
+	const match = READABLE_FIELD.exec(text);
+	if (match?.[1]) return match[1].replace(/\\(.)/g, "$1");
+	const tool = /"(?:toolName|name)"\s*:\s*"([^"]+)"/.exec(text);
+	if (text.includes('"tool_call"'))
+		return `Tool call${tool ? `: ${tool[1]}` : ""}`;
+	return text;
+}

@@ -1,27 +1,31 @@
+/*
+ * The Tailwind names of the skin's tokens. Each one reads a --hw-* variable
+ * from ui/hardware.css, so a host that sets a --hw-* variable changes the
+ * utilities too.
+ */
 @theme inline {
-	--color-ground: var(--bn-ground);
-	--color-raise: var(--bn-raise);
-	--color-sunk: var(--bn-sunk);
-	--color-line: var(--bn-line);
-	--color-line-strong: var(--bn-line-strong);
-	--color-off: var(--bn-off);
-	--color-ink: var(--bn-ink);
-	--color-ink-soft: var(--bn-ink-soft);
-	--color-dim: var(--bn-dim);
-	--color-faint: var(--bn-faint);
-	--color-volume: var(--bn-volume);
-	--color-cost: var(--bn-cost);
-	--color-warning: var(--bn-warning);
-	--color-error: var(--bn-error);
-	--color-logo-body: var(--bn-logo-body);
-	--color-logo-feather: var(--bn-logo-feather);
-	--color-logo-eye: var(--bn-logo-eye);
-	--color-logo-pupil: var(--bn-logo-pupil);
-	--color-logo-shell: var(--bn-logo-shell);
-	--color-logo-shell-shade: var(--bn-logo-shell-shade);
-	--color-logo-span: var(--bn-logo-span);
-	--color-logo-span-alt: var(--bn-logo-span-alt);
+	--color-glass: var(--hw-glass);
+	--color-glass-hi: var(--hw-glass-hi);
+	--color-row: var(--hw-glass-row);
+	--color-line: var(--hw-glass-line);
+	--color-ink: var(--hw-glass-ink);
+	--color-dim: var(--hw-glass-dim);
+	--color-glow: var(--hw-glow);
+	--color-silk: var(--hw-silk);
+	--color-silk-dim: var(--hw-silk-dim);
+	--color-volume: var(--hw-volume);
+	--color-cost: var(--hw-cost);
+	--color-warning: var(--hw-warning);
+	--color-error: var(--hw-error);
+	--color-logo-body: var(--hw-logo-body);
+	--color-logo-feather: var(--hw-logo-feather);
+	--color-logo-eye: var(--hw-logo-eye);
+	--color-logo-pupil: var(--hw-logo-pupil);
+	--color-logo-shell: var(--hw-logo-shell);
+	--color-logo-shell-shade: var(--hw-logo-shell-shade);
+	--color-logo-span: var(--hw-logo-span);
+	--color-logo-span-alt: var(--hw-logo-span-alt);
 
-	--font-sans: var(--bn-font-sans);
-	--font-mono: var(--bn-font-mono);
+	--font-sans: var(--hw-font-silk);
+	--font-mono: var(--hw-font-mono);
 }

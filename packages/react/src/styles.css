@@ -6,8 +6,9 @@
 @import "tailwindcss/utilities";
 @import "./theme.css";
 @import "./fonts.css";
-@import "./hardware/hardware.css";
-@import "./hardware/hardware-gl.css";
+@import "./ui/hardware.css";
+@import "./ui/hardware-gl.css";
+@import "./portal/portal.css";
 
 @source "./";
 @source not "./**/*.test.ts";
