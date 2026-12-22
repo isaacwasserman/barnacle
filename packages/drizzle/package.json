@@ -1,6 +1,6 @@
 {
 	"name": "@barnacle/drizzle",
-	"version": "0.7.1",
+	"version": "0.8.0",
 	"description": "Drizzle schema for Barnacle, the embeddable Langfuse-compatible LLM observability service",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -18,7 +18,7 @@
 		"check:exports": "attw --pack . --profile esm-only"
 	},
 	"dependencies": {
-		"@barnacle/core": "^0.7.1",
+		"@barnacle/core": "^0.8.0",
 		"futonic": "0.4.2"
 	},
 	"devDependencies": {
@@ -26,7 +26,10 @@
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},
-	"files": ["dist", "README.md"],
+	"files": [
+		"dist",
+		"README.md"
+	],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/isaacwasserman/barnacle.git",
