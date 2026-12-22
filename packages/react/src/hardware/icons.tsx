@@ -1,3 +1,4 @@
+import type { ObservationType } from "@barnacle/core/client";
 import type { GlyphName } from "../components/glyph.js";
 import { cn } from "../lib/utils.js";
 
@@ -53,6 +54,53 @@ export function SmoothGlyph({
 			aria-hidden={label ? undefined : true}
 		>
 			<path d={PATHS[name]} />
+		</svg>
+	);
+}
+
+/** Smooth 24×24 stroke paths for each observation type. */
+const TYPE_PATHS: Record<ObservationType, string> = {
+	SPAN: "M4 12h16M4 7v10M20 7v10",
+	GENERATION: "M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z",
+	EVENT: "M12 3.5 20.5 12 12 20.5 3.5 12Z",
+	AGENT: "M6 9h12v10H6zM12 5v4M9.5 13.5v1M14.5 13.5v1",
+	TOOL: "M14.5 4.5a4.5 4.5 0 0 0-5 6L4 16l4 4 5.5-5.5a4.5 4.5 0 0 0 6-5l-2.7 2.7-3-1-1-3Z",
+	CHAIN:
+		"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+	RETRIEVER:
+		"M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3Zm0 0v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3",
+	EVALUATOR: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-4 9.5 3 3 5-6",
+	EMBEDDING: "M5 19 18 6m0 0h-6m6 0v6M5 5v14h14",
+	GUARDRAIL: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6Z",
+};
+
+/** The icon of an observation type, in the current text color. */
+export function TypeIcon({
+	type,
+	size,
+	className,
+	...props
+}: {
+	type: string;
+	size: number;
+	className?: string;
+	"data-kind"?: string;
+}) {
+	return (
+		<svg
+			width={size}
+			height={size}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={2.4}
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			className={cn("inline-block shrink-0", className)}
+			aria-hidden="true"
+			{...props}
+		>
+			<path d={TYPE_PATHS[type as ObservationType] ?? TYPE_PATHS.SPAN} />
 		</svg>
 	);
 }

@@ -6,31 +6,37 @@ import "./index.css";
 
 const authClient = createAuthClient({ baseURL: window.location.origin });
 
+const search = new URLSearchParams(window.location.search);
 /** Barnacle's `/signin` sends the browser here with the page to go back to. */
-const returnTo = new URLSearchParams(window.location.search).get("returnTo");
-
+const returnTo = search.get("returnTo");
 /**
- * Local dev only: `?email=…&password=…` signs in (or signs up) on load, so a
- * link can open a signed-in portal. The params leave the address bar at once.
+ * A demo link can fill the sign-in form: `?email=…&password=…`. The params
+ * leave the address bar at once, so the password stays out of history.
  */
-function takeLinkCredentials() {
-	if (!["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname))
-		return null;
+function takePrefill() {
 	const url = new URL(window.location.href);
 	const email = url.searchParams.get("email");
 	const password = url.searchParams.get("password");
-	if (!email || !password) return null;
+	if (email === null && password === null) return { email, password };
 	url.searchParams.delete("email");
 	url.searchParams.delete("password");
 	window.history.replaceState(window.history.state, "", url);
 	return { email, password };
 }
-const linkCredentials = takeLinkCredentials();
+const prefill = takePrefill();
+
+/** Local dev only: link credentials also sign in (or sign up) on load. */
+const linkCredentials =
+	["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname) &&
+	prefill.email &&
+	prefill.password
+		? { email: prefill.email, password: prefill.password }
+		: null;
 
 function SignIn() {
-	const [mode, setMode] = useState<"in" | "up">("up");
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
+	const [mode, setMode] = useState<"in" | "up">(prefill.email ? "in" : "up");
+	const [email, setEmail] = useState(prefill.email ?? "");
+	const [password, setPassword] = useState(prefill.password ?? "");
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {

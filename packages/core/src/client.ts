@@ -28,5 +28,12 @@ export type {
 export type { Alias } from "./aliases.js";
 export type { Condition } from "./conditions.js";
 export type { MetricsQuery, MetricsRow } from "./metrics.js";
+export type { LiveObservation, LiveSnapshot, LiveTrace } from "./live.js";
+export {
+	LIVE_GROUP_BY,
+	LIVE_NO_GROUP,
+	type LiveGroupBy,
+	rowKeyOf,
+} from "./live-keys.js";
 export { TRACE_SEARCH_FIELDS } from "./search-fields.js";
 export type { Level, ObservationType } from "./types.js";

@@ -1,3 +1,4 @@
+import type { SessionDetail } from "@barnacle/core/client";
 import type { ReactNode } from "react";
 import { AliasProvider, AliasText } from "../../components/alias.js";
 import { CopyButton } from "../../components/copy-button.js";
@@ -7,12 +8,14 @@ import {
 	formatCost,
 	formatDateTime,
 	formatDuration,
+	formatNumber,
 } from "../../lib/format.js";
 import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { KeyIcon } from "../icons.js";
 import { Lcd } from "../lcd.js";
 import { Module } from "../module.js";
 import {
+	Field,
 	LevelLed,
 	NamePlate,
 	Readout,
@@ -25,12 +28,92 @@ import {
 } from "../parts.js";
 import { PushButton } from "../switch.js";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** The session's readouts and fields: `open` goes to a view they link to. */
+export function SessionSummary({
+	session,
+	open,
+	compact,
+}: {
+	session: SessionDetail;
+	open: (path: string[], params?: Record<string, string>) => void;
+	/** Plain text in place of the readouts, in one dense panel. */
+	compact?: boolean;
+}) {
 	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<span className="hw-silk hw-glass-dim">{label}</span>
-			<span className="text-sm break-words">{children}</span>
-		</div>
+		<>
+			{compact ? null : (
+				<div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-5">
+					<Readout
+						label="Traces"
+						reading={segCount(session.traceCount)}
+						size={22}
+					/>
+					<Readout
+						label="Errors"
+						reading={segCount(session.errorCount)}
+						size={22}
+						tint="red"
+					/>
+					<Readout
+						label="Duration"
+						reading={segDuration(session.durationMs)}
+						size={22}
+						tint="green"
+					/>
+					<Readout
+						label="Tokens"
+						reading={segCount(session.totalTokens)}
+						size={22}
+					/>
+					<Readout
+						label="Cost"
+						reading={segCost(session.totalCost)}
+						size={22}
+						tint="blue"
+					/>
+				</div>
+			)}
+			<Screen
+				className={compact ? undefined : "mt-5"}
+				bodyClassName={
+					compact
+						? "grid grid-cols-1 gap-x-4 gap-y-1 p-2 sm:grid-cols-4 sm:gap-y-2"
+						: "grid grid-cols-1 gap-x-6 gap-y-3 p-3 md:grid-cols-3"
+				}
+			>
+				{compact ? (
+					<>
+						<Field label="Traces">{formatNumber(session.traceCount)}</Field>
+						<Field label="Errors">{formatNumber(session.errorCount)}</Field>
+						<Field label="Duration">{formatDuration(session.durationMs)}</Field>
+						<Field label="Tokens">{formatNumber(session.totalTokens)}</Field>
+						<Field label="Cost">
+							<span className="hw-cost">{formatCost(session.totalCost)}</span>
+						</Field>
+					</>
+				) : null}
+				<Field label="First seen">{formatDateTime(session.firstSeen)}</Field>
+				<Field label="Last seen">{formatDateTime(session.lastSeen)}</Field>
+				<Field label={session.userIds.length === 1 ? "User" : "Users"}>
+					{session.userIds.length
+						? session.userIds.map((userId, index) => (
+								<span key={userId}>
+									{index ? ", " : null}
+									<button
+										type="button"
+										className="hw-glow-text"
+										onClick={() =>
+											open(["traces"], { q: fieldQuery("user", userId) })
+										}
+									>
+										<AliasText text={userId} />
+									</button>
+								</span>
+							))
+						: "–"}
+				</Field>
+			</Screen>
+		</>
 	);
 }
 
@@ -72,63 +155,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 							<CopyButton value={session} label="Copy JSON" />
 						</span>
 					</div>
-					<div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-5">
-						<Readout
-							label="Traces"
-							reading={segCount(session.traceCount)}
-							size={22}
-						/>
-						<Readout
-							label="Errors"
-							reading={segCount(session.errorCount)}
-							size={22}
-							tint="red"
-						/>
-						<Readout
-							label="Duration"
-							reading={segDuration(session.durationMs)}
-							size={22}
-							tint="green"
-						/>
-						<Readout
-							label="Tokens"
-							reading={segCount(session.totalTokens)}
-							size={22}
-						/>
-						<Readout
-							label="Cost"
-							reading={segCost(session.totalCost)}
-							size={22}
-							tint="blue"
-						/>
-					</div>
-					<Screen
-						className="mt-5"
-						bodyClassName="grid grid-cols-1 gap-x-6 gap-y-3 p-3 md:grid-cols-3"
-					>
-						<Field label="First seen">
-							{formatDateTime(session.firstSeen)}
-						</Field>
-						<Field label="Last seen">{formatDateTime(session.lastSeen)}</Field>
-						<Field label={session.userIds.length === 1 ? "User" : "Users"}>
-							{session.userIds.length
-								? session.userIds.map((userId, index) => (
-										<span key={userId}>
-											{index ? ", " : null}
-											<button
-												type="button"
-												className="hw-glow-text"
-												onClick={() =>
-													go(["traces"], { q: fieldQuery("user", userId) })
-												}
-											>
-												<AliasText text={userId} />
-											</button>
-										</span>
-									))
-								: "–"}
-						</Field>
-					</Screen>
+					<SessionSummary session={session} open={go} />
 				</Module>
 
 				<Module title="Conversation">

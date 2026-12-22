@@ -19,6 +19,7 @@ import {
 	processQueueBatch,
 	startIngestWorker,
 } from "./ingestion.js";
+import { limitsOf, withBodyLimits } from "./limits.js";
 import { MCP_RESOURCE, MCP_SCOPES, createMcpEndpoint } from "./mcp.js";
 import { barnacleSchema } from "./schema.js";
 import type { BarnacleConfig } from "./types.js";
@@ -39,6 +40,9 @@ export type {
 	CanAccess,
 	IngestionConfig,
 	Level,
+	LimitsConfig,
+	LiveConfig,
+	ReadsConfig,
 	McpConfig,
 	ModelPrice,
 	ObservationType,
@@ -56,6 +60,8 @@ export type {
 export type { Alias, AliasInput } from "./aliases.js";
 export type { Condition } from "./conditions.js";
 export type { MetricsQuery, MetricsRow } from "./metrics.js";
+export type { LiveObservation, LiveSnapshot, LiveTrace } from "./live.js";
+export { LIVE_GROUP_BY, LIVE_NO_GROUP, type LiveGroupBy } from "./live-keys.js";
 export type { BarnacleSchema } from "./schema.js";
 export { TRACE_SEARCH_FIELDS } from "./filter.js";
 
@@ -100,6 +106,52 @@ const configSchema = z.object({
 			}),
 			z.object({ mode: z.literal("queue") }),
 		])
+		.optional(),
+	live: z
+		.union([
+			z.literal(false),
+			z.object({
+				...Object.fromEntries(
+					[
+						"intervalMs",
+						"windowMs",
+						"maxRows",
+						"maxKeys",
+						"maxTraces",
+						"maxObservationsPerTrace",
+						"maxObservations",
+						"maxRowSummaries",
+						"rankSample",
+						"streamMs",
+						"heartbeatMs",
+						"countIntervalMs",
+						"maxCountIntervalMs",
+						"countCostFactor",
+						"maxViewMs",
+						"maxCachedReads",
+					].map((key) => [key, z.number().int().positive().optional()]),
+				),
+				idleMs: z.number().int().nonnegative().optional(),
+				overlapMs: z.number().int().nonnegative().optional(),
+				transport: z.enum(["sse", "poll"]).optional(),
+			}),
+		])
+		.optional(),
+	limits: z
+		.object({
+			maxRequestBytes: z.number().int().positive().optional(),
+			maxValueBytes: z.number().int().positive().optional(),
+			maxStringBytes: z.number().int().positive().optional(),
+			maxResponseBytes: z.number().int().positive().optional(),
+			maxTraceObservations: z.number().int().positive().optional(),
+			maxSessionTraces: z.number().int().positive().optional(),
+		})
+		.optional(),
+	reads: z
+		.object({
+			maxConnections: z.number().int().positive().optional(),
+			statementTimeoutMs: z.number().int().positive().optional(),
+		})
 		.optional(),
 });
 
@@ -270,7 +322,10 @@ export function createBarnacle(options: BarnacleArgs) {
 				handler.handle,
 			);
 			return {
-				handle: (request: Request) => mcp(request) ?? handler.handle(request),
+				handle: withBodyLimits(
+					(request: Request) => mcp(request) ?? handler.handle(request),
+					limitsOf(options.config),
+				),
 			};
 		},
 		/**

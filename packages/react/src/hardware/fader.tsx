@@ -13,6 +13,8 @@ export type FaderProps = {
 	orientation?: "vertical" | "horizontal";
 	/** Track length in px. */
 	length?: number;
+	/** Hides the printed label when a group legend already names the fader. */
+	hideLabel?: boolean;
 	className?: string;
 };
 
@@ -29,6 +31,7 @@ export function Fader({
 	format,
 	orientation = "vertical",
 	length = 140,
+	hideLabel,
 	className,
 }: FaderProps) {
 	const ref = useRef<HTMLDivElement>(null);
@@ -148,7 +151,7 @@ export function Fader({
 					/>
 				</div>
 			</div>
-			<span id={labelId} className="hw-silk">
+			<span id={labelId} className={cn("hw-silk", hideLabel && "sr-only")}>
 				{label}
 			</span>
 		</div>

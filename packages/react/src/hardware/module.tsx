@@ -1,20 +1,60 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { cn } from "../lib/utils.js";
+import { paintHandle } from "./gl/handle.js";
 import { Screw } from "./screw.js";
 
-function Ear() {
+/** How far, in px, a handle may lean out past its ear: the page gutter. */
+const HANDLE_REACH = 12;
+
+/** A black rack ear with a chrome handle; without WebGL, two screws. */
+function Ear({ side }: { side: "left" | "right" }) {
+	const ear = useRef<HTMLDivElement>(null);
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const [lit, setLit] = useState(true);
+	useEffect(() => {
+		const target = canvas.current;
+		const rack = ear.current?.parentElement;
+		if (!ear.current || !target || !rack) return;
+		let frame = 0;
+		const paint = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				if (
+					ear.current &&
+					!paintHandle(target, ear.current, rack, HANDLE_REACH)
+				)
+					setLit(false);
+			});
+		};
+		paint();
+		const observer = new ResizeObserver(paint);
+		observer.observe(rack);
+		return () => {
+			observer.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	}, []);
 	return (
-		<div className="hw-ear flex w-6 flex-none flex-col items-center justify-between py-3 max-sm:hidden">
-			<Screw turn={35} />
-			<Screw turn={-10} />
+		<div
+			ref={ear}
+			className="hw-ear relative hidden w-7.5 flex-none flex-col items-center justify-between py-3 sm:flex"
+		>
+			{lit ? (
+				<canvas ref={canvas} className="hw-ear-handle" data-side={side} />
+			) : (
+				<>
+					<Screw turn={35} />
+					<Screw turn={-10} />
+				</>
+			)}
 		</div>
 	);
 }
 
 /**
- * A rack module: a faceplate with a silkscreen title. With `ears`, steel rack
- * ears hold it at each side; without them, and on narrow screens, screws sit
- * in its corners.
+ * A rack module: a faceplate with a silkscreen title. With `ears`, black rack
+ * ears with chrome handles hold it at each side; without them, and on narrow
+ * screens, screws sit in its corners.
  */
 export function Module({
 	title,
@@ -34,7 +74,7 @@ export function Module({
 }) {
 	return (
 		<section className={cn("flex min-w-0", className)}>
-			{ears ? <Ear /> : null}
+			{ears ? <Ear side="left" /> : null}
 			<div className="hw-face flex min-w-0 flex-1 flex-col">
 				<span className={cn("contents", ears && "sm:hidden")}>
 					<Screw className="absolute top-1.5 left-1.5" size={10} turn={15} />
@@ -60,7 +100,7 @@ export function Module({
 					{children}
 				</div>
 			</div>
-			{ears ? <Ear /> : null}
+			{ears ? <Ear side="right" /> : null}
 		</section>
 	);
 }

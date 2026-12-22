@@ -19,6 +19,17 @@ body:has(.barnacle-hw[data-theme="light"]) {
 	background: #26282c;
 }
 
+/* Overscroll on mobile shows the page background: match the portal room. */
+html:has(.demo-portal) {
+	background: #0c0c0d;
+}
+html:has(.demo-portal[data-theme="light"]) {
+	background: #26282c;
+}
+html:has(.demo-portal) body {
+	background: transparent;
+}
+
 .demo-auth button {
 	border: 1px solid #c8c8c4;
 	background: #fff;

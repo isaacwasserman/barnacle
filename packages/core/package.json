@@ -75,11 +75,7 @@
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.0"
 	},
-	"files": [
-		"dist",
-		"migrations",
-		"README.md"
-	],
+	"files": ["dist", "migrations", "README.md"],
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/isaacwasserman/barnacle.git",

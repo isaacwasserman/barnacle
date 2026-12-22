@@ -12,6 +12,7 @@ import { Led } from "../led.js";
 import { Module } from "../module.js";
 import {
 	Counter,
+	RangeKnob,
 	Screen,
 	SearchDisplay,
 	SignalState,
@@ -48,14 +49,15 @@ export function HwUsersView() {
 	return (
 		<AliasProvider aliases={state.data?.aliases}>
 			<div className="flex flex-col gap-2">
-				<Module ears>
-					<div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+				<Module ears bodyClassName="pt-3.5">
+					<div className="flex flex-wrap items-center gap-x-8 gap-y-4">
 						<SearchDisplay
 							value={q}
 							onSubmit={(next) => go(["users"], { q: next || null })}
 							placeholder="User id"
 						/>
-						<div className="flex items-center gap-2 pb-2">
+						<RangeKnob />
+						<div className="flex items-center gap-2">
 							<Led on={state.loading} blink color="amber" label="Busy" />
 							<span className="hw-silk hw-silk-dim">Busy</span>
 						</div>

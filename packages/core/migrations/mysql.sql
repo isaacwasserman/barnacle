@@ -24,10 +24,11 @@ CREATE TABLE IF NOT EXISTS `barnacle_traces` (
   `total_tokens` int NOT NULL,
   `total_cost` double,
   `created_at` text NOT NULL,
-  `updated_at` text NOT NULL,
+  `updated_at` varchar(255) NOT NULL,
   INDEX `barnacle_traces_timestamp_idx` (`timestamp`),
   INDEX `barnacle_traces_session_id_idx` (`session_id`),
-  INDEX `barnacle_traces_user_id_idx` (`user_id`)
+  INDEX `barnacle_traces_user_id_idx` (`user_id`),
+  INDEX `barnacle_traces_updated_at_idx` (`updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `barnacle_observations` (

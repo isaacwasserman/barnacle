@@ -6,7 +6,7 @@ import {
 	statusOf,
 	useAsync,
 } from "./api.js";
-import { type Route, useHashRoute } from "./router.js";
+import { type Route, buildHash, useHashRoute } from "./router.js";
 import { rangeStart } from "./time-range.js";
 
 export type PortalProps = {
@@ -27,6 +27,11 @@ export type Nav = {
 		params?: Record<string, string | null | undefined>,
 		replace?: boolean,
 	) => void;
+	/** The hash link to a view, with the time range and environment. */
+	href: (
+		path: string[],
+		params?: Record<string, string | null | undefined>,
+	) => string;
 	/** Changes the time range or environment and stays on the current view. */
 	setScope: (next: { range?: string; env?: string }) => void;
 };
@@ -46,6 +51,7 @@ export function fieldQuery(field: string, value: string): string {
 
 export const SECTIONS = [
 	{ id: "overview", label: "Overview" },
+	{ id: "timeline", label: "Timeline" },
 	{ id: "traces", label: "Traces" },
 	{ id: "sessions", label: "Sessions" },
 	{ id: "users", label: "Users" },
@@ -97,20 +103,17 @@ export function usePortalState({ baseUrl, requestInit }: PortalProps) {
 		[range, env],
 	);
 
-	const nav = useMemo<Nav>(
-		() => ({
+	const nav = useMemo<Nav>(() => {
+		const scoped = (params?: Record<string, string | null | undefined>) => ({
+			range: scope.range === "7d" ? null : scope.range,
+			env: scope.env || null,
+			...params,
+		});
+		return {
 			route,
 			scope,
-			go: (path, params, replace) =>
-				navigate(
-					path,
-					{
-						range: scope.range === "7d" ? null : scope.range,
-						env: scope.env || null,
-						...params,
-					},
-					replace,
-				),
+			go: (path, params, replace) => navigate(path, scoped(params), replace),
+			href: (path, params) => buildHash(path, scoped(params)),
 			setScope: (next) =>
 				navigate(route.path, {
 					...Object.fromEntries(route.params),
@@ -121,9 +124,8 @@ export function usePortalState({ baseUrl, requestInit }: PortalProps) {
 					env: (next.env ?? scope.env) || null,
 					offset: null,
 				}),
-		}),
-		[route, scope, navigate],
-	);
+		};
+	}, [route, scope, navigate]);
 
 	return {
 		client,

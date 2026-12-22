@@ -360,3 +360,116 @@ test("a signed-out user gets a link to the sign-in route", async () => {
 	await act(async () => root.unmount());
 	signedOut = false;
 });
+
+test("the live view shows a row per session with its traces, and pins a row", async () => {
+	const livePath = "/api/obs/api/public/v2/live";
+	const now = new Date();
+	responses[livePath] = {
+		cursor: `${now.toISOString()}~${now.toISOString()}`,
+		serverTime: now.toISOString(),
+		snapshot: true,
+		settings: {
+			intervalMs: 60_000,
+			windowMs: 15 * 60_000,
+			maxRows: 20,
+			idleMs: 60_000,
+			transport: "poll",
+		},
+		groupBy: "session",
+		keys: ["session-1"],
+		traces: [
+			{
+				id: TRACE_ID,
+				name: "support-chat",
+				userId: "user-a",
+				sessionId: "session-1",
+				environment: "default",
+				tags: [],
+				timestamp: new Date(now.getTime() - 3000).toISOString(),
+				endTime: null,
+				latencyMs: null,
+				level: "DEFAULT",
+				observationCount: 1,
+				totalTokens: 0,
+				totalCost: null,
+				updatedAt: now.toISOString(),
+				ended: false,
+				observations: [],
+			},
+		],
+		rows: [
+			{ key: "session-10", lastSeen: now.toISOString(), traces: 4, errors: 1 },
+		],
+		truncated: false,
+		activeRows: 2,
+		aliases: [
+			{
+				id: "alias-1",
+				target: "session-1",
+				alias: "Refund chat",
+				url: null,
+				metadata: null,
+			},
+		],
+	};
+	window.location.hash = "#/timeline";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	expect(
+		requests.some((r) => r.startsWith(`${livePath}?groupBy=session`)),
+	).toBe(true);
+	const rows = container.querySelector('[aria-label="Live rows"]');
+	expect(rows?.textContent).toContain("session-1");
+	expect(rows?.textContent).toContain("Refund chat (session-1)");
+	// A target matches whole ids only.
+	expect(rows?.textContent).not.toContain("(session-1)0");
+	expect(rows?.textContent).toContain("session-10");
+	const clip = container.querySelector<HTMLElement>(".hw-live-clip");
+	expect(clip?.getAttribute("data-running")).toBe("");
+	expect(clip?.style.getPropertyValue("--t0")).not.toBe("");
+	const pin = container.querySelector<HTMLButtonElement>(
+		'[aria-label="Pin session-1"]',
+	);
+	await act(async () => pin?.click());
+	expect(pin?.getAttribute("aria-pressed")).toBe("true");
+	await act(async () => root.unmount());
+	delete responses[livePath];
+});
+
+test("the environment filter shows only when there is a choice", async () => {
+	window.location.hash = "#/traces";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const has = (text: string) => container.textContent?.includes(text);
+	const mount = async () => {
+		const root = createRoot(container);
+		await act(async () =>
+			root.render(<ObservabilityPortal baseUrl="/api/obs/" />),
+		);
+		await settle();
+		return root;
+	};
+
+	let root = await mount();
+	expect(has("Range")).toBe(true);
+	expect(has("Environment")).toBe(false);
+	await act(async () => root.unmount());
+
+	const metrics = responses["/api/obs/api/public/v2/metrics"];
+	responses["/api/obs/api/public/v2/metrics"] = {
+		data: [
+			{ environment: "default", count_count: 1 },
+			{ environment: "staging", count_count: 1 },
+		],
+	};
+	root = await mount();
+	expect(has("Environment")).toBe(true);
+	await act(async () => root.unmount());
+	responses["/api/obs/api/public/v2/metrics"] = metrics;
+	container.remove();
+});

@@ -17,6 +17,9 @@ const AliasContext = createContext<Aliases>({
 	pattern: null,
 });
 
+/** A target matches a whole token, as on the server: not inside a longer run of these. */
+const TOKEN = "[\\p{L}\\p{N}_.@-]";
+
 const escapeRegExp = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -34,7 +37,10 @@ export function AliasProvider({
 		return {
 			byTarget,
 			pattern: targets.length
-				? new RegExp(`(${targets.map(escapeRegExp).join("|")})`)
+				? new RegExp(
+						`(?<!${TOKEN})(${targets.map(escapeRegExp).join("|")})(?!${TOKEN})`,
+						"u",
+					)
 				: null,
 		};
 	}, [key]);
