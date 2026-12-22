@@ -84,6 +84,7 @@ describe("value limits", () => {
 				startMs: 0,
 				endMs: 10,
 				attributes: {
+					"session.id": "s".repeat(200),
 					"langfuse.observation.input": "i".repeat(4 * KIB),
 					"langfuse.observation.output": "small",
 				},
@@ -94,6 +95,7 @@ describe("value limits", () => {
 		expect(Buffer.byteLength(observation.name)).toBeLessThanOrEqual(64);
 		expect(observation.input["barnacle.cut"].bytes).toBeGreaterThan(4 * KIB);
 		expect(observation.output).toBe("small");
+		expect(body.sessionId).toBe("s".repeat(200));
 	});
 });
 

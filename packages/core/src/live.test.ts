@@ -359,6 +359,16 @@ describe("live delta", () => {
 		expect(body.truncated).toBe(true);
 	});
 
+	test("a trace over the per-trace cap keeps its newest observations and sets truncated", async () => {
+		const svc = liveService({ intervalMs: 500, maxObservationsPerTrace: 1 });
+		await ingest(svc, [{ n: 1, session: "a" }]);
+		const { body } = await live(svc, { expand: "*" });
+		expect(body.traces[0]?.observations.map((o) => o.type)).toEqual([
+			"GENERATION",
+		]);
+		expect(body.truncated).toBe(true);
+	});
+
 	test("rereads a few seconds before the cursor, for late commits", async () => {
 		const svc = liveService();
 		await ingest(svc, [{ n: 1, session: "a" }]);
@@ -603,6 +613,24 @@ describe("live stream", () => {
 		expect(events.length).toBeLessThanOrEqual(2);
 		const ids = events.flatMap((e) => e.data?.traces.map((t) => t.id) ?? []);
 		expect(new Set(ids).size).toBe(4);
+	});
+
+	test("a client that leaves during the first read causes no error", async () => {
+		const svc = liveService();
+		await ingest(svc, [{ n: 1, session: "a" }]);
+		const errors: unknown[] = [];
+		const onError = (e: unknown) => errors.push(e);
+		process.on("unhandledRejection", onError);
+		try {
+			const controller = new AbortController();
+			const res = await stream(svc, {}, controller);
+			controller.abort();
+			await res.body?.cancel().catch(() => {});
+			await sleep(300);
+		} finally {
+			process.off("unhandledRejection", onError);
+		}
+		expect(errors).toEqual([]);
 	});
 
 	test("resumes from Last-Event-ID with a delta", async () => {

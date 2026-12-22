@@ -446,7 +446,7 @@ Read queries have low priority. The read API, MCP and the live timeline share `c
 | --- | --- | --- |
 | `maxRequestBytes` | 1 MiB | Largest request body on every endpoint but ingestion (ingestion has `maxIngestionBytes`). A larger body answers `413`. |
 | `maxValueBytes` | 1 MiB | Largest stored input, output, metadata or model parameters value, as JSON. Ingestion stores a larger value as `{"barnacle.cut": {"bytes": <size>, "preview": "<start of the JSON text>"}}`. |
-| `maxStringBytes` | 16 KiB | Largest stored name, id, model, status message or tag. Ingestion cuts a longer one and adds `…`. |
+| `maxStringBytes` | 16 KiB | Largest stored name, model, status message or tag. Ingestion cuts a longer one and adds `…`. User ids, session ids and environments are stored whole, so that lookups and filters match them. |
 | `maxResponseBytes` | 32 MiB | Largest JSON response. `GET /v2/traces/:id`, `GET /v2/sessions/:id` and `GET /v2/observations` stop adding items before it. Any other larger response answers `400`. |
 | `maxTraceObservations` | 5000 | Most observations in `GET /v2/traces/:id`. |
 | `maxSessionTraces` | 500 | Most traces in `GET /v2/sessions/:id`. |

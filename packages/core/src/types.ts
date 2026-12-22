@@ -104,7 +104,7 @@ export interface LimitsConfig {
 	 * `{"barnacle.cut": {bytes, preview}}`. Default 1 MiB.
 	 */
 	maxValueBytes?: number;
-	/** Largest stored name, id, model, status message or tag. Ingestion cuts a longer one. Default 16 KiB. */
+	/** Largest stored name, model, status message or tag. Ingestion cuts a longer one; ids stay whole. Default 16 KiB. */
 	maxStringBytes?: number;
 	/**
 	 * Largest JSON response. Trace, session and observation reads stop

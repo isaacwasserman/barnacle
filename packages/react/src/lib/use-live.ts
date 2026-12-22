@@ -74,11 +74,13 @@ async function fetchLive(
 
 const wait = (ms: number, signal: AbortSignal) =>
 	new Promise<void>((resolve) => {
-		const timer = setTimeout(resolve, ms);
-		signal.addEventListener("abort", () => {
+		const done = () => {
 			clearTimeout(timer);
+			signal.removeEventListener("abort", done);
 			resolve();
-		});
+		};
+		const timer = setTimeout(done, ms);
+		signal.addEventListener("abort", done, { once: true });
 	});
 
 /** The rows a stream holds; a change needs a new stream. */
@@ -183,7 +185,8 @@ export function useLive(
 		/** Reads one stream until it closes. Returns false when the view ended. */
 		const stream = async (): Promise<boolean> => {
 			const controller = new AbortController();
-			run.signal.addEventListener("abort", () => controller.abort());
+			const abort = () => controller.abort();
+			run.signal.addEventListener("abort", abort, { once: true });
 			const search = params(null);
 			let added = [...stateRef.current.pending];
 			for (const k of added) search.append("add", k);
@@ -191,22 +194,23 @@ export function useLive(
 				controller,
 				want: streamRows(stateRef.current, expandedRef.current),
 			};
-			const res = await fetchLive(
-				connection,
-				"/api/public/v2/live/stream",
-				search,
-				controller.signal,
-				{
-					"last-event-id": stateRef.current.cursor ?? "",
-					accept: "text/event-stream",
-				},
-			);
-			setStatus("streaming");
-			setError(null);
-			const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+			let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 			const decoder = new TextDecoder();
 			let buffer = "";
 			try {
+				const res = await fetchLive(
+					connection,
+					"/api/public/v2/live/stream",
+					search,
+					controller.signal,
+					{
+						"last-event-id": stateRef.current.cursor ?? "",
+						accept: "text/event-stream",
+					},
+				);
+				setStatus("streaming");
+				setError(null);
+				reader = (res.body as ReadableStream<Uint8Array>).getReader();
 				for (;;) {
 					const { done, value } = await reader.read();
 					if (done) return true;
@@ -231,7 +235,8 @@ export function useLive(
 				throw err;
 			} finally {
 				streamRef.current = null;
-				reader.cancel().catch(() => {});
+				run.signal.removeEventListener("abort", abort);
+				reader?.cancel().catch(() => {});
 			}
 		};
 

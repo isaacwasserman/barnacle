@@ -395,7 +395,10 @@ async function readTraces(
 	};
 }
 
-/** The observations of `traceIds`: all of them, or only those changed after `changedAfter`. */
+/**
+ * The observations of `traceIds`: all of them, or only those changed after
+ * `changedAfter`. A trace over the cap keeps its newest observations.
+ */
 async function readObservations(
 	db: Db,
 	traceIds: string[],
@@ -411,8 +414,13 @@ async function readObservations(
 				.selectFrom("observations")
 				.select(OBSERVATION_COLUMNS)
 				.select(
-					sql<number>`row_number() over (partition by ${sql.ref("traceId")} order by ${sql.ref("startTime")})`.as(
+					sql<number>`row_number() over (partition by ${sql.ref("traceId")} order by ${sql.ref("startTime")} desc)`.as(
 						"n",
+					),
+				)
+				.select(
+					sql<number>`count(*) over (partition by ${sql.ref("traceId")})`.as(
+						"total",
 					),
 				)
 				.where("traceId", "in", traceIds);
@@ -426,7 +434,9 @@ async function readObservations(
 		.orderBy("startTime")
 		.limit(limits.maxObservations + 1)
 		.execute();
-	for (const { n: _, ...row } of rows.slice(0, limits.maxObservations)) {
+	let truncated = rows.length > limits.maxObservations;
+	for (const { n: _, total, ...row } of rows.slice(0, limits.maxObservations)) {
+		if (Number(total) > limits.maxObservationsPerTrace) truncated = true;
 		const list = byTrace.get(row.traceId) ?? [];
 		list.push({
 			...row,
@@ -438,7 +448,7 @@ async function readObservations(
 		});
 		byTrace.set(row.traceId, list);
 	}
-	return { byTrace, truncated: rows.length > limits.maxObservations };
+	return { byTrace, truncated };
 }
 
 const rowKeySql = (groupBy: LiveGroupBy) =>
@@ -892,7 +902,11 @@ class LiveHub {
 			body = await this.snapshot(request);
 		}
 		return {
-			cursor: cursorOf(body.cursor, snapshot ? Date.now() : request.viewStart),
+			// A snapshot in place of a truncated delta keeps the view's start, so maxViewMs still applies.
+			cursor: cursorOf(
+				body.cursor,
+				request.since === null ? Date.now() : request.viewStart,
+			),
 			serverTime: iso(Date.now()),
 			snapshot,
 			settings: {
@@ -922,6 +936,7 @@ class LiveHub {
 		let channel: Channel | undefined;
 		const encoder = new TextEncoder();
 		let subscriber: Subscriber | undefined;
+		let closed = false;
 		const body = new ReadableStream<Uint8Array>({
 			start: (controller) => {
 				subscriber = {
@@ -933,25 +948,26 @@ class LiveHub {
 					sent: new Map(),
 					lastSent: Date.now(),
 					lastActive: -1,
+					started: false,
 					// A client that has not read the last event gets no new one, so the
 					// stream never buffers more than one event. Its cursor stays, and the
 					// next event holds everything it missed.
 					ready: () => (controller.desiredSize ?? 1) > 0,
-					write: (text) => controller.enqueue(encoder.encode(text)),
+					write: (text) => {
+						if (!closed) controller.enqueue(encoder.encode(text));
+					},
 					close: () => {
+						if (closed) return;
+						closed = true;
 						channel?.leave(subscriber as Subscriber);
 						try {
 							controller.close();
 						} catch {}
 					},
 					end: () => {
-						try {
-							controller.enqueue(
-								encoder.encode(
-									`event: end\ndata: ${JSON.stringify({ reason: "maxViewMs" })}\n\n`,
-								),
-							);
-						} catch {}
+						subscriber?.write(
+							`event: end\ndata: ${JSON.stringify({ reason: "maxViewMs" })}\n\n`,
+						);
 						subscriber?.close();
 					},
 				};
@@ -1001,6 +1017,8 @@ type Subscriber = Rows & {
 	sent: Map<string, string>;
 	lastSent: number;
 	lastActive: number;
+	/** Set when the first event is sent; ticks skip the subscriber until then. */
+	started: boolean;
 	ready: () => boolean;
 	write: (text: string) => void;
 	close: () => void;
@@ -1055,9 +1073,11 @@ class Channel {
 	private async first(subscriber: Subscriber, snapshot: boolean) {
 		try {
 			const event = await this.read(subscriber, snapshot);
+			if (!this.subscribers.has(subscriber)) return;
 			subscriber.keys = event.keys;
 			subscriber.add = [];
 			this.send(subscriber, event, true);
+			subscriber.started = true;
 		} catch (error) {
 			this.fail(subscriber, error);
 		}
@@ -1066,14 +1086,15 @@ class Channel {
 	private async tick() {
 		if (this.busy) return;
 		this.busy = true;
-		try {
-			// Streams with the same rows share one cached read.
-			await Promise.all(
-				[...this.subscribers]
-					.filter((s) => s.cursor && s.ready())
-					.map(async (subscriber) => {
+		// Streams with the same rows share one cached read.
+		await Promise.allSettled(
+			[...this.subscribers]
+				.filter((s) => s.started && s.ready())
+				.map(async (subscriber) => {
+					try {
 						const from = this.hub.fromOf(subscriber.cursor);
 						const event = await this.read(subscriber, false);
+						if (!this.subscribers.has(subscriber)) return;
 						if (event.snapshot) subscriber.sent.clear();
 						this.send(
 							subscriber,
@@ -1082,13 +1103,12 @@ class Channel {
 								: { ...event, traces: unsent(subscriber, event.traces, from) },
 							event.snapshot,
 						);
-					}),
-			);
-		} catch (error) {
-			this.hub.svc.logger?.warn?.("live read failed", error);
-		} finally {
-			this.busy = false;
-		}
+					} catch (error) {
+						this.fail(subscriber, error);
+					}
+				}),
+		);
+		this.busy = false;
 	}
 
 	private send(subscriber: Subscriber, event: LiveSnapshot, force: boolean) {
@@ -1116,6 +1136,8 @@ class Channel {
 	}
 
 	private fail(subscriber: Subscriber, error: unknown) {
+		if (error instanceof APIError && error.status === "GONE")
+			return subscriber.end();
 		const message =
 			error instanceof APIError ? error.message : "Live read failed";
 		if (!(error instanceof APIError))

@@ -45,7 +45,7 @@ function toObservationRow(
 		parentObservationId: observation.parentObservationId,
 		type: observation.type,
 		name: text(observation.name),
-		environment: text(observation.environment),
+		environment: observation.environment,
 		startTime: observation.startTime,
 		endTime: observation.endTime,
 		completionStartTime: observation.completionStartTime,
@@ -148,9 +148,10 @@ function traceColumns(state: TraceState, limits: Limits) {
 		limitString(value, limits);
 	return {
 		name: text(state.name),
-		userId: text(state.userId),
-		sessionId: text(state.sessionId),
-		environment: text(state.environment),
+		// Ids stay whole, so lookups and filters still match them.
+		userId: state.userId,
+		sessionId: state.sessionId,
+		environment: state.environment,
 		release: text(state.release),
 		version: text(state.version),
 		tags: state.tags.length
