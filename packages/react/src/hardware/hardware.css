@@ -469,9 +469,11 @@
 
 /* ---------- LED ---------- */
 
+:where(.hw-led) {
+	position: relative;
+}
 .hw-led {
 	--led: var(--hw-led-green);
-	position: relative;
 	display: inline-block;
 	flex: none;
 	width: var(--led-size, 8px);
