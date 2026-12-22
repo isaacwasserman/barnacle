@@ -69,7 +69,7 @@ function SortHead({
 				className="inline-flex items-center gap-1.5"
 				onClick={() => onSort(column)}
 			>
-				<Led on={active} color="blue" size={5} />
+				<Led on={active} color="amber" size={5} />
 				{label}
 				{active ? (
 					<KeyIcon name={order === "asc" ? "asc" : "desc"} size={8} />
@@ -140,9 +140,9 @@ export function HwTracesView() {
 								go(["traces"], { ...params, level: next || null })
 							}
 							options={[
-								{ value: "", label: "All", led: "green" },
-								{ value: "WARNING", label: "Warn", led: "amber" },
-								{ value: "ERROR", label: "Error", led: "red" },
+								{ value: "", label: "All" },
+								{ value: "WARNING", label: "Warn" },
+								{ value: "ERROR", label: "Error" },
 							]}
 						/>
 						<RangeKnob />
@@ -154,6 +154,7 @@ export function HwTracesView() {
 				</Module>
 
 				<Module
+					ears
 					title="Traces"
 					meta={
 						state.data ? (

@@ -9,7 +9,7 @@ import {
 import { type PortalTheme, usePortalTheme } from "../lib/theme.js";
 import { cn } from "../lib/utils.js";
 import { BrandScreen } from "./brand-screen.js";
-import { Module } from "./module.js";
+import { Module, RackRow } from "./module.js";
 import { PresetBrowser, Screen, SignalState } from "./parts.js";
 import { HardwareRoot } from "./root.js";
 import { PushButton, Toggle } from "./switch.js";
@@ -84,8 +84,8 @@ export function ObservabilityPortal({
 			<NavContext.Provider value={nav}>
 				<HardwareRoot theme={theme} className={className}>
 					<div className="flex flex-col gap-2 sm:p-2 md:p-3">
-						<div className="flex flex-col gap-2 lg:flex-row">
-							<Module ears className={filters ? "lg:flex-none" : "lg:flex-1"}>
+						<RackRow className="flex-col lg:flex-row">
+							<Module className={filters ? "lg:flex-none" : "lg:flex-1"}>
 								{/* Below lg the brand screen fills its row. From lg the filters share the row, so until xl the keys sit under the brand screen to keep the header narrow. */}
 								<header
 									className={cn(
@@ -114,7 +114,6 @@ export function ObservabilityPortal({
 											<PushButton
 												key={id}
 												led
-												ledColor="amber"
 												active={section === id}
 												aria-current={section === id ? "page" : undefined}
 												onClick={() => nav.go([id])}
@@ -125,7 +124,6 @@ export function ObservabilityPortal({
 										{mcpUrl ? (
 											<PushButton
 												led
-												ledColor="blue"
 												active={section === "connect"}
 												aria-current={
 													section === "connect" ? "page" : undefined
@@ -164,9 +162,9 @@ export function ObservabilityPortal({
 									/>
 								</Module>
 							) : null}
-						</div>
+						</RackRow>
 						{status === 401 || status === 403 ? (
-							<Module>
+							<Module inset>
 								<SignalState
 									state="error"
 									title={status === 401 ? "Sign in" : "No access"}
@@ -183,7 +181,7 @@ export function ObservabilityPortal({
 								</SignalState>
 							</Module>
 						) : environments.error ? (
-							<Module>
+							<Module inset>
 								<SignalState
 									state="error"
 									title="No signal"

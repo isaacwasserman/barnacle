@@ -126,7 +126,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 	);
 	if (state.error)
 		return (
-			<Module>
+			<Module inset>
 				<SignalState state="error" title="No signal" onRetry={state.reload}>
 					{errorMessage(state.error)}
 				</SignalState>
@@ -135,7 +135,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 	const session = state.data;
 	if (!session)
 		return (
-			<Module>
+			<Module inset>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -158,7 +158,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 					<SessionSummary session={session} open={go} />
 				</Module>
 
-				<Module title="Conversation">
+				<Module title="Conversation" inset>
 					<ol className="flex flex-col gap-4">
 						{session.traces.map((trace, index) => (
 							<li key={trace.id}>

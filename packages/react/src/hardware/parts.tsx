@@ -439,7 +439,7 @@ export function KeyGroup<T extends string>({
 }: {
 	label: string;
 	value: T;
-	options: { value: T; label: string; led?: "green" | "amber" | "red" }[];
+	options: { value: T; label: string }[];
 	onChange: (value: T) => void;
 }) {
 	return (
@@ -462,7 +462,7 @@ export function KeyGroup<T extends string>({
 							className="hw-button hw-silk flex-1 whitespace-nowrap"
 							onClick={() => onChange(o.value)}
 						>
-							<Led on={on} color={o.led ?? "amber"} size={6} />
+							<Led on={on} color="amber" size={6} />
 							{o.label}
 						</button>
 					);
@@ -580,11 +580,9 @@ export function SignalState({
 		>
 			<div className="flex items-center gap-3">
 				<Led
-					on
+					on={state !== "empty"}
 					blink={state === "loading"}
-					color={
-						state === "error" ? "red" : state === "loading" ? "amber" : "green"
-					}
+					color={state === "error" ? "red" : "amber"}
 				/>
 				<Lcd
 					kind="dot"

@@ -5,7 +5,7 @@ import {
 	useState,
 } from "react";
 import { cn } from "../lib/utils.js";
-import { Led, type LedColor } from "./led.js";
+import { Led } from "./led.js";
 
 /** Pointer travel, in px, for a full flip of the bat. */
 const FLIP_SPAN = 31;
@@ -91,11 +91,10 @@ export function Toggle({
 	);
 }
 
-/** A push button. With `led`, a lamp beside the text shows the active state. */
+/** A push button. With `led`, an amber lamp beside the text shows that it is latched. */
 export function PushButton({
 	className,
 	led,
-	ledColor,
 	active,
 	cap,
 	type = "button",
@@ -103,7 +102,6 @@ export function PushButton({
 	...props
 }: ComponentProps<"button"> & {
 	led?: boolean;
-	ledColor?: LedColor;
 	active?: boolean;
 	/** A square rubber cap instead of a metal key. */
 	cap?: boolean;
@@ -124,7 +122,7 @@ export function PushButton({
 			}
 			{...props}
 		>
-			{led ? <Led on={!!active} color={ledColor} size={6} /> : null}
+			{led ? <Led on={!!active} color="amber" size={6} /> : null}
 			{children}
 		</button>
 	);

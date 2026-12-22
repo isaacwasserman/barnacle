@@ -60,6 +60,7 @@ export function Module({
 	title,
 	meta,
 	ears,
+	inset,
 	children,
 	className,
 	bodyClassName,
@@ -68,12 +69,16 @@ export function Module({
 	/** Right side of the title row, e.g. status LEDs. */
 	meta?: ReactNode;
 	ears?: boolean;
+	/** Without ears, line the faceplate up with the eared modules around it. */
+	inset?: boolean;
 	children: ReactNode;
 	className?: string;
 	bodyClassName?: string;
 }) {
 	return (
-		<section className={cn("flex min-w-0", className)}>
+		<section
+			className={cn("flex min-w-0", inset && !ears && "sm:mx-7.5", className)}
+		>
 			{ears ? <Ear side="left" /> : null}
 			<div className="hw-face flex min-w-0 flex-1 flex-col">
 				<span className={cn("contents", ears && "sm:hidden")}>
@@ -101,6 +106,28 @@ export function Module({
 				</div>
 			</div>
 			{ears ? <Ear side="right" /> : null}
+		</section>
+	);
+}
+
+/**
+ * One rack row of several units side by side: one pair of ears holds them
+ * all, so the row lines up with full-width modules. Its units have no ears.
+ */
+export function RackRow({
+	children,
+	className,
+}: {
+	children: ReactNode;
+	className?: string;
+}) {
+	return (
+		<section className="flex min-w-0">
+			<Ear side="left" />
+			<div className={cn("flex min-w-0 flex-1 gap-2", className)}>
+				{children}
+			</div>
+			<Ear side="right" />
 		</section>
 	);
 }

@@ -15,6 +15,11 @@ import {
 	segDuration,
 } from "../parts.js";
 import { Spectrum } from "../spectrum.js";
+import { VuMeter } from "../vu-meter.js";
+
+/** The error-rate meter reads 0 to 50%; its scale turns red at 20%. */
+const ERROR_SCALE = 0.5;
+const ERROR_MARKS = ["0", "10", "20", "30", "40", "50"];
 
 export function HwOverviewView() {
 	const client = useClient();
@@ -48,6 +53,7 @@ export function HwOverviewView() {
 							</SignalState>
 						)}
 					</div>
+					{data && !state.error ? <ErrorMeter data={data} /> : null}
 					<RangeKnob />
 				</div>
 			</Module>
@@ -57,7 +63,6 @@ export function HwOverviewView() {
 }
 
 function Totals({ data: { totals } }: { data: OverviewData }) {
-	const errorRate = (totals.errors / totals.traces) * 100;
 	return (
 		<div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
 			<Readout
@@ -65,12 +70,7 @@ function Totals({ data: { totals } }: { data: OverviewData }) {
 				reading={segCount(totals.traces)}
 				hint={`${formatNumber(totals.observations)} observations`}
 			/>
-			<Readout
-				label="Errors"
-				reading={segCount(totals.errors)}
-				tint="red"
-				hint={`${errorRate.toFixed(1)}% of traces`}
-			/>
+			<Readout label="Errors" reading={segCount(totals.errors)} tint="red" />
 			<Readout label="Cost" reading={segCost(totals.totalCost)} tint="blue" />
 			<Readout
 				label="Tokens"
@@ -92,6 +92,20 @@ function Totals({ data: { totals } }: { data: OverviewData }) {
 	);
 }
 
+function ErrorMeter({ data: { totals } }: { data: OverviewData }) {
+	return (
+		<VuMeter
+			label="Error rate"
+			unit="ERR %"
+			marks={ERROR_MARKS}
+			redline={0.4}
+			value={totals.errors / totals.traces / ERROR_SCALE}
+			width={180}
+			className="flex-none"
+		/>
+	);
+}
+
 function Overview({ data }: { data: OverviewData }) {
 	const { go } = useNav();
 	const models = [...data.models].sort((a, b) => b.totalCost - a.totalCost);
@@ -110,7 +124,7 @@ function Overview({ data }: { data: OverviewData }) {
 
 	return (
 		<div className="flex flex-col gap-2">
-			<Module title="Activity" bodyClassName="pt-1">
+			<Module title="Activity" inset bodyClassName="pt-1">
 				<Spectrum days={data.daily} />
 			</Module>
 
@@ -183,7 +197,7 @@ function Overview({ data }: { data: OverviewData }) {
 				</Screen>
 			</Module>
 
-			<Module title="Models">
+			<Module title="Models" inset>
 				{models.length ? (
 					<Screen bodyClassName="overflow-x-auto">
 						<table className="w-full text-sm sm:min-w-[720px]">

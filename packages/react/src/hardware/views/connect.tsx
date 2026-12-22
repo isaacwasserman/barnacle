@@ -12,26 +12,25 @@ export function HwConnectView({ url }: { url: string }) {
 			meta={
 				<>
 					<span className="hw-silk hw-silk-dim">Online</span>
-					<Led on color="blue" />
+					<Led on />
 				</>
 			}
 		>
-			<div className="flex max-w-3xl flex-col gap-4">
-				<p className="hw-silk-dim text-sm">
+			<Screen
+				title="Endpoint"
+				meta={<CopyButton value={url} label="Copy URL" />}
+				className="max-w-3xl"
+				bodyClassName="px-3 py-2"
+			>
+				<pre className="hw-glow-text font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
+					{url}
+				</pre>
+				<div className="hw-glass-line hw-glass-dim mt-2 border-t pt-2 text-sm">
 					Connect an AI agent to read the data in this portal. The first time
 					the agent connects, it opens a sign-in page. After you sign in, the
 					agent reads the data as you.
-				</p>
-				<Screen
-					title="Endpoint"
-					meta={<CopyButton value={url} label="Copy URL" />}
-					bodyClassName="px-3 py-2"
-				>
-					<pre className="hw-glow-text font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
-						{url}
-					</pre>
-				</Screen>
-			</div>
+				</div>
+			</Screen>
 		</Module>
 	);
 }

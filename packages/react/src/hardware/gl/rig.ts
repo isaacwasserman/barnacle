@@ -10,7 +10,13 @@ const LOOKS: Record<string, number> = { alu: 0, bakelite: 1, glass: 2 };
 const FLOATS = 8;
 const OVERSCAN = 400;
 const MAX_DPR = 2;
-const LIGHT_HEIGHT = 700;
+/**
+ * The light is far up and to the left, so it acts as a directional light: every
+ * part is lit from the top left and casts its shadow down and to the right,
+ * wherever it is on the page. LIGHT_DIR matches the CSS shadows (3:4).
+ */
+const LIGHT_DISTANCE = 20_000;
+const LIGHT_DIR = { x: 0.6, y: 0.8 };
 /** Time constants, in ms, of the eased motion: knob turn, toggle flip, key travel. */
 const TURN_LAG = 55;
 const FLIP_LAG = 40;
@@ -224,7 +230,10 @@ export function startLightRig(
 			return value;
 		};
 
-		const light = { x: window.innerWidth * 0.2, y: -vh * 0.15 };
+		const light = {
+			x: window.innerWidth / 2 - LIGHT_DISTANCE * LIGHT_DIR.x,
+			y: vh / 2 - LIGHT_DISTANCE * LIGHT_DIR.y,
+		};
 
 		let count = 0;
 		for (const el of surfaces) {
@@ -283,7 +292,7 @@ export function startLightRig(
 				uniform("u_light"),
 				light.x - ox,
 				light.y - oy,
-				LIGHT_HEIGHT,
+				LIGHT_DISTANCE,
 			);
 			gl.bindBuffer(gl.ARRAY_BUFFER, instances);
 			gl.bufferData(

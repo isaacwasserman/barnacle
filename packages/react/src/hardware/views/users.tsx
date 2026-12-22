@@ -65,6 +65,7 @@ export function HwUsersView() {
 				</Module>
 
 				<Module
+					ears
 					title="Users"
 					meta={
 						state.data ? (

@@ -148,7 +148,7 @@ const STATUS: Record<
 > = {
 	connecting: { label: "Tuning", color: "amber", on: true },
 	streaming: { label: "Stream", color: "green", on: true },
-	polling: { label: "Poll", color: "blue", on: true },
+	polling: { label: "Poll", color: "green", on: true },
 	paused: { label: "Hold", color: "amber", on: false },
 	error: { label: "No signal", color: "red", on: true },
 };
@@ -394,6 +394,7 @@ export function HwLiveView({ connection }: { connection: PortalProps }) {
 	return (
 		<div className="flex flex-col gap-2">
 			<Module
+				ears
 				title="Timeline"
 				meta={
 					<>

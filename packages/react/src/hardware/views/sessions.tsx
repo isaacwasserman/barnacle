@@ -65,6 +65,7 @@ export function HwSessionsView() {
 				</Module>
 
 				<Module
+					ears
 					title="Sessions"
 					meta={
 						state.data ? (
