@@ -32,7 +32,7 @@ npm install @barnacle/react     # optional: React viewer
 
 ### 2. Create the tables
 
-Barnacle uses six tables: `barnacle_traces`, `barnacle_observations`, `barnacle_aliases` (see [Aliases](#aliases)), `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)), and `barnacle_oauth_records` and `barnacle_oauth_identities` (used only by the [MCP server](#mcp-server)).
+Barnacle uses seven tables: `barnacle_traces`, `barnacle_observations`, `barnacle_scores` (see [User feedback](#user-feedback)), `barnacle_aliases` (see [Aliases](#aliases)), `barnacle_ingest_queue` (used only in [`queue` mode](#ingestion-modes)), and `barnacle_oauth_records` and `barnacle_oauth_identities` (used only by the [MCP server](#mcp-server)).
 
 #### With Drizzle
 
