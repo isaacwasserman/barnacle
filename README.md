@@ -388,6 +388,7 @@ Barnacle adds endpoints on top of what Langfuse provides.
 | --- | --- |
 | `GET /api/public/v2/traces` | Trace summaries. Also takes `q` ([search syntax](#search-syntax)), `name`, `userId`, `sessionId`, `release`, `version`, `tags` (repeatable; all must match), and `orderBy` (`<field>.<asc\|desc>`; fields `timestamp`, `name`, `userId`, `sessionId`, `latency`, `totalCost`, `totalTokens`, `observationCount`). |
 | `GET /api/public/v2/traces/:id` | A trace with all its observations. |
+| `GET /api/public/export/traces` | A JSON file of the traces that the `GET /v2/traces` filters select, oldest first, each with its observations. See [Trace export](#trace-export). |
 | `GET /api/public/v2/sessions` | Sessions. `q` matches session or user id. |
 | `GET /api/public/v2/sessions/:id` | A session with its traces, inputs, and outputs. |
 | `GET /api/public/v2/users` | Users. `q` matches user id. |
@@ -450,8 +451,13 @@ Read queries have low priority. The read API, MCP and the live timeline share `c
 | `maxResponseBytes` | 32 MiB | Largest JSON response. `GET /v2/traces/:id`, `GET /v2/sessions/:id` and `GET /v2/observations` stop adding items before it. Any other larger response answers `400`. |
 | `maxTraceObservations` | 5000 | Most observations in `GET /v2/traces/:id`. |
 | `maxSessionTraces` | 500 | Most traces in `GET /v2/sessions/:id`. |
+| `maxExportBytes` | 1 GiB | Largest file from `GET /export/traces`. |
 
 When a limit stops a list, `GET /v2/traces/:id` sets `observationsTruncated: true`, `GET /v2/sessions/:id` sets `tracesTruncated: true` (its counts and totals still include all traces), and `GET /v2/observations` returns fewer items than `limit` with a `meta.cursor` for the rest.
+
+### Trace export
+
+`GET /api/public/export/traces` takes the filters of `GET /v2/traces` (not `page`, `limit` or `orderBy`) and streams one JSON file: `{"data": [trace, ...], "truncated": false}`. Each trace has its `metadata` and all its `observations`. The server reads about 8 MiB of rows at a time, and only when the client has taken the last batch, so memory stays small at any export size. Each batch is one read query under the [read limits](#read-limits). The file stops before `maxExportBytes` and then says `"truncated": true`. A file that does not parse was cut by a failed download.
 
 ### Search syntax
 

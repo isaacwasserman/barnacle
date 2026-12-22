@@ -124,3 +124,21 @@ export function jsonArrayHas(
 		return sql<SqlBool>`${expr} @> cast(${JSON.stringify([value])} as jsonb)`;
 	return sql<SqlBool>`${jsonText(dialect, expr)} like ${`%${likeEscape(JSON.stringify(value))}%`} escape '\\'`;
 }
+
+/** The UTF-8 size of a JSON column's text, or 0 when it is null. */
+export function jsonBytes(
+	dialect: Dialect,
+	expr: Expression<unknown> | RawBuilder<unknown>,
+): RawBuilder<number> {
+	if (dialect === "sqlite")
+		return sql<number>`coalesce(length(cast(${expr} as blob)), 0)`;
+	return sql<number>`coalesce(octet_length(${jsonText(dialect, expr)}), 0)`;
+}
+
+/** Keyset paging: the rows after `[at, id]` in `column`, then id, order. */
+export function afterRow(column: string, row: [unknown, string] | undefined) {
+	if (!row) return sql<SqlBool>`1 = 1`;
+	const [at, id] = row;
+	const c = sql.ref(column);
+	return sql<SqlBool>`(${c} > ${at} or (${c} = ${at} and ${sql.ref("id")} > ${id}))`;
+}

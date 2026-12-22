@@ -109,24 +109,42 @@ export function Strip({
 	);
 }
 
-/** A count on a small LCD with a printed caption, for a module's title row. */
+/**
+ * A count on a small LCD with a printed caption, for a module's title row.
+ * With `action`, the caption comes first and the action key joins the LCD.
+ */
 export function Counter({
 	value,
 	caption,
-}: { value: number; caption: string }) {
+	action,
+}: { value: number; caption: string; action?: ReactNode }) {
 	const text = formatNumber(value);
+	const lcd = (
+		<Lcd
+			value={text}
+			kind="dot"
+			cells={Math.max(3, text.length)}
+			size={12}
+			tint="blue"
+			label={caption}
+			className="px-2 py-0.5"
+		/>
+	);
+	const silk = <span className="hw-silk hw-silk-dim">{caption}</span>;
+	if (!action)
+		return (
+			<span className="flex items-center gap-2">
+				{lcd}
+				{silk}
+			</span>
+		);
 	return (
 		<span className="flex items-center gap-2">
-			<Lcd
-				value={text}
-				kind="dot"
-				cells={Math.max(3, text.length)}
-				size={12}
-				tint="blue"
-				label={caption}
-				className="px-2 py-0.5"
-			/>
-			<span className="hw-silk hw-silk-dim">{caption}</span>
+			{silk}
+			<span className="hw-counter-group">
+				{lcd}
+				{action}
+			</span>
 		</span>
 	);
 }
