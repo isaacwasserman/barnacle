@@ -404,39 +404,54 @@ async function readObservations(
 	traceIds: string[],
 	changedAfter: number | null,
 	limits: Pick<LiveSettings, "maxObservations" | "maxObservationsPerTrace">,
-): Promise<{ byTrace: Map<string, LiveObservation[]>; truncated: boolean }> {
+): Promise<{
+	byTrace: Map<string, LiveObservation[]>;
+	truncated: boolean;
+	capped: boolean;
+}> {
 	const byTrace = new Map<string, LiveObservation[]>();
-	if (!traceIds.length) return { byTrace, truncated: false };
+	if (!traceIds.length) return { byTrace, truncated: false, capped: false };
 	// The cap for each trace is in SQL, so one large trace cannot use up the global limit.
 	const rows = await db
 		.selectFrom((eb) => {
 			let numbered = eb
 				.selectFrom("observations")
-				.select(OBSERVATION_COLUMNS)
+				// The global limit drops the observations of the oldest traces first.
+				.innerJoin("traces", "traces.id", "observations.traceId")
+				.select(OBSERVATION_COLUMNS.map((c) => `observations.${c}` as const))
+				.select("traces.updatedAt as traceUpdatedAt")
 				.select(
-					sql<number>`row_number() over (partition by ${sql.ref("traceId")} order by ${sql.ref("startTime")} desc)`.as(
+					sql<number>`row_number() over (partition by ${sql.ref("observations.traceId")} order by ${sql.ref("observations.startTime")} desc)`.as(
 						"n",
 					),
 				)
 				.select(
-					sql<number>`count(*) over (partition by ${sql.ref("traceId")})`.as(
+					sql<number>`count(*) over (partition by ${sql.ref("observations.traceId")})`.as(
 						"total",
 					),
 				)
-				.where("traceId", "in", traceIds);
+				.where("observations.traceId", "in", traceIds);
 			if (changedAfter !== null)
-				numbered = numbered.where("updatedAt", ">", iso(changedAfter));
+				numbered = numbered.where(
+					"observations.updatedAt",
+					">",
+					iso(changedAfter),
+				);
 			return numbered.as("o");
 		})
 		.selectAll()
 		.where("n", "<=", limits.maxObservationsPerTrace)
+		.orderBy("traceUpdatedAt", "desc")
 		.orderBy("traceId")
 		.orderBy("startTime")
 		.limit(limits.maxObservations + 1)
 		.execute();
-	let truncated = rows.length > limits.maxObservations;
-	for (const { n: _, total, ...row } of rows.slice(0, limits.maxObservations)) {
-		if (Number(total) > limits.maxObservationsPerTrace) truncated = true;
+	let capped = false;
+	for (const { n: _, total, traceUpdatedAt: __, ...row } of rows.slice(
+		0,
+		limits.maxObservations,
+	)) {
+		if (Number(total) > limits.maxObservationsPerTrace) capped = true;
 		const list = byTrace.get(row.traceId) ?? [];
 		list.push({
 			...row,
@@ -448,11 +463,16 @@ async function readObservations(
 		});
 		byTrace.set(row.traceId, list);
 	}
-	return { byTrace, truncated };
+	return {
+		byTrace,
+		truncated: rows.length > limits.maxObservations,
+		capped,
+	};
 }
 
 const rowKeySql = (groupBy: LiveGroupBy) =>
-	sql<string>`coalesce(${sql.ref(`traces.${LIVE_GROUP_FIELD[groupBy]}`)}, ${LIVE_NO_GROUP})`;
+	// A literal, not a parameter: Postgres matches a GROUP BY expression only when its text is the same.
+	sql<string>`coalesce(${sql.ref(`traces.${LIVE_GROUP_FIELD[groupBy]}`)}, ${sql.lit(LIVE_NO_GROUP)})`;
 
 /** Folds sampled traces into row summaries, lowest `rank` first (errors first when asked). */
 function summarize(
@@ -590,7 +610,10 @@ type Body = {
 	keys: string[];
 	traces: LiveTrace[];
 	rows: LiveRowSummary[];
+	/** Traces or observations left out; a delta like this becomes a snapshot. */
 	truncated: boolean;
+	/** A trace kept only its newest `maxObservationsPerTrace` observations. */
+	capped?: boolean;
 	/** Set by a range read: the rows in its sample. */
 	activeRows?: number;
 	aliases: Alias[];
@@ -660,12 +683,12 @@ class LiveHub {
 		traces: LiveTrace[],
 		expand: Rows["expand"],
 		changedAfter: number | null,
-	): Promise<{ traces: LiveTrace[]; truncated: boolean }> {
+	): Promise<{ traces: LiveTrace[]; truncated: boolean; capped: boolean }> {
 		const open = traces.filter(
 			(t) => expand === "*" || expand.includes(rowKeyOf(f.groupBy, t)),
 		);
-		if (!open.length) return { traces, truncated: false };
-		const { byTrace, truncated } = await this.query((db) =>
+		if (!open.length) return { traces, truncated: false, capped: false };
+		const { byTrace, truncated, capped } = await this.query((db) =>
 			readObservations(
 				db,
 				open.map((t) => t.id),
@@ -675,6 +698,7 @@ class LiveHub {
 		);
 		return {
 			truncated,
+			capped,
 			traces: traces.map((t) =>
 				byTrace.has(t.id) ? { ...t, observations: byTrace.get(t.id) ?? [] } : t,
 			),
@@ -702,6 +726,7 @@ class LiveHub {
 			const full = await this.withObservations(f, read.traces, expand, null);
 			return {
 				truncated: read.truncated || full.truncated,
+				capped: full.capped,
 				traces: full.traces,
 			};
 		});
@@ -799,6 +824,7 @@ class LiveHub {
 					keys,
 					traces: [...byId.values()],
 					truncated: read.truncated || changed.truncated || !!added?.truncated,
+					capped: changed.capped || !!added?.capped,
 					rows,
 				};
 			},
@@ -920,7 +946,7 @@ class LiveHub {
 			keys: body.keys,
 			traces: body.traces,
 			rows: body.rows,
-			truncated: body.truncated,
+			truncated: body.truncated || !!body.capped,
 			activeRows,
 			aliases: body.aliases,
 		};
@@ -1095,7 +1121,11 @@ class Channel {
 						const from = this.hub.fromOf(subscriber.cursor);
 						const event = await this.read(subscriber, false);
 						if (!this.subscribers.has(subscriber)) return;
-						if (event.snapshot) subscriber.sent.clear();
+						if (event.snapshot) {
+							subscriber.sent.clear();
+							subscriber.keys = event.keys;
+							subscriber.add = [];
+						}
 						this.send(
 							subscriber,
 							event.snapshot

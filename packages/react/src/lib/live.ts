@@ -381,8 +381,10 @@ type SseEvent = { event: string; id?: string; data: string };
 /** Splits a text/event-stream buffer into complete events and the rest. */
 export function parseSse(buffer: string): { events: SseEvent[]; rest: string } {
 	const events: SseEvent[] = [];
-	const blocks = buffer.replace(/\r\n?/g, "\n").split("\n\n");
-	const rest = blocks.pop() ?? "";
+	// A trailing \r can be the first half of a \r\n in the next chunk.
+	const whole = buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer;
+	const blocks = whole.replace(/\r\n?/g, "\n").split("\n\n");
+	const rest = (blocks.pop() ?? "") + buffer.slice(whole.length);
 	for (const block of blocks) {
 		let event = "message";
 		let id: string | undefined;

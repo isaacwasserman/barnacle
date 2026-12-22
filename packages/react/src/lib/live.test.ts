@@ -277,3 +277,13 @@ test("parseSse reads complete events and keeps the rest", () => {
 	expect(events).toEqual([{ event: "delta", id: "c1", data: '{"a":1}' }]);
 	expect(rest).toBe("event: snap");
 });
+
+test("parseSse joins a CRLF that two chunks split", () => {
+	const first = parseSse('event: delta\r\ndata: {"a":1}\r');
+	expect(first.events).toEqual([]);
+	const second = parseSse(`${first.rest}\n\r\n`);
+	expect(second.events).toEqual([
+		{ event: "delta", id: undefined, data: '{"a":1}' },
+	]);
+	expect(second.rest).toBe("");
+});

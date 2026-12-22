@@ -353,9 +353,13 @@ describe("live delta", () => {
 			{ n: 2, session: "b" },
 			{ n: 3, session: "c" },
 		]);
+		age(svc, 30_000, [1]);
+		age(svc, 20_000, [2]);
 		const { body } = await live(svc, { expand: "*" });
-		const counts = body.traces.map((t) => t.observations.length).sort();
-		expect(counts).toEqual([0, 1, 1]);
+		const count = (n: number) =>
+			body.traces.find((t) => t.id === traceId(n))?.observations.length;
+		// The oldest trace loses its observations first.
+		expect([count(1), count(2), count(3)]).toEqual([0, 1, 1]);
 		expect(body.truncated).toBe(true);
 	});
 
@@ -367,6 +371,21 @@ describe("live delta", () => {
 			"GENERATION",
 		]);
 		expect(body.truncated).toBe(true);
+	});
+
+	test("a capped trace in an added row keeps the delta a delta", async () => {
+		const svc = liveService({ intervalMs: 500, maxObservationsPerTrace: 1 });
+		await ingest(svc, [{ n: 1, session: "a" }]);
+		const since = new Date(Date.now() - 5000).toISOString();
+		const { body } = await live(svc, {
+			since,
+			keys: "x",
+			add: "a",
+			expand: "*",
+		});
+		expect(body.snapshot).toBe(false);
+		expect(body.truncated).toBe(true);
+		expect(body.traces[0]?.observations).toHaveLength(1);
 	});
 
 	test("rereads a few seconds before the cursor, for late commits", async () => {

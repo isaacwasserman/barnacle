@@ -43,7 +43,7 @@ function gateOf(db: Db, config: BarnacleConfig): Gate {
  * query stops after `reads.statementTimeoutMs` on Postgres and MySQL.
  */
 export function readQuery<T>(
-	svc: Pick<SvcCtx, "db" | "dialect" | "config">,
+	svc: Pick<SvcCtx, "db" | "dialect" | "config" | "logger">,
 	task: (db: Db) => Promise<T>,
 ): Promise<T> {
 	const timeout =
@@ -62,7 +62,7 @@ export function readQuery<T>(
 }
 
 function inBudget<T>(
-	svc: Pick<SvcCtx, "db" | "dialect" | "config">,
+	svc: Pick<SvcCtx, "db" | "dialect" | "config" | "logger">,
 	timeout: number,
 	task: (db: Db) => Promise<T>,
 ): Promise<T> {
@@ -84,7 +84,12 @@ function inBudget<T>(
 		try {
 			return await task(trx);
 		} finally {
-			await sql`set session max_execution_time = ${sql.lit(old)}`.execute(trx);
+			// An error here must not hide the error of the task.
+			await sql`set session max_execution_time = ${sql.lit(old)}`
+				.execute(trx)
+				.catch((error) =>
+					svc.logger?.warn?.("could not restore max_execution_time", error),
+				);
 		}
 	});
 }
