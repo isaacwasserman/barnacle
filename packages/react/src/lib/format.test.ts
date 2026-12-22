@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { formatCost, formatDuration, formatTick } from "./format.js";
+import {
+	formatClock,
+	formatCost,
+	formatDuration,
+	formatTick,
+} from "./format.js";
 
 test("formatCost uses plain decimals", () => {
 	expect(formatCost(0.000051)).toBe("$0.000051");
@@ -25,4 +30,15 @@ test("formatTick drops unneeded digits", () => {
 	expect(formatTick(2500, 500)).toBe("2.5s");
 	expect(formatTick(7500, 2500)).toBe("7.5s");
 	expect(formatTick(120_000, 60_000)).toBe("2m");
+});
+
+test("formatClock shows the time of day for today and the date for other days", () => {
+	const now = new Date(2026, 11, 22, 15, 0, 0).getTime();
+	const today = new Date(2026, 11, 22, 9, 5, 7).toISOString();
+	const earlier = new Date(2026, 11, 21, 23, 40, 3).toISOString();
+	expect(formatClock(today, now)).toMatch(/09.05.07/);
+	expect(formatClock(earlier, now)).toMatch(/21/);
+	expect(formatClock(earlier, now)).toMatch(/23.40/);
+	expect(formatClock(earlier, now)).not.toMatch(/23.40.03/);
+	expect(formatClock(null, now)).toBe("–");
 });

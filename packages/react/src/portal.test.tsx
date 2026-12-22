@@ -479,7 +479,7 @@ test("the environment filter shows only when there is a choice", async () => {
 });
 
 test("the Export key downloads the traces of the current filters", async () => {
-	window.location.hash = "#/traces?q=name%3Achat&level=ERROR";
+	window.location.hash = "#/traces?q=name%3Achat%20level%3AERROR";
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const exportKey = () =>
@@ -498,7 +498,7 @@ test("the Export key downloads the traces of the current filters", async () => {
 	);
 	expect(exportKey().tagName).toBe("A");
 	expect(href.pathname).toBe("/api/obs/api/public/export/traces");
-	expect(href.searchParams.get("q")).toBe("(name:chat) level:ERROR");
+	expect(href.searchParams.get("q")).toBe("name:chat level:ERROR");
 	expect(href.searchParams.get("fromTimestamp")).toBeTruthy();
 	await act(async () => root.unmount());
 

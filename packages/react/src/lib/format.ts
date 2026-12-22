@@ -44,6 +44,29 @@ export function formatDateTime(iso: string | null | undefined): string {
 	});
 }
 
+/** The time of day for today, and the date and minute for other days, in a 24-hour clock. */
+export function formatClock(
+	iso: string | null | undefined,
+	now = Date.now(),
+): string {
+	if (!iso) return "–";
+	const date = new Date(iso);
+	if (date.toDateString() === new Date(now).toDateString())
+		return date.toLocaleTimeString(undefined, {
+			hour: "2-digit",
+			minute: "2-digit",
+			second: "2-digit",
+			hourCycle: "h23",
+		});
+	return date.toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	});
+}
+
 export function formatRelative(
 	iso: string | null | undefined,
 	now = Date.now(),
