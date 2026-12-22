@@ -125,8 +125,10 @@ const responses: Record<string, unknown> = {
 
 const realFetch = globalThis.fetch;
 let signedOut = false;
+let lastInit: RequestInit | undefined;
 beforeAll(() => {
-	globalThis.fetch = (async (input: RequestInfo | URL) => {
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		lastInit = init;
 		const url = new URL(
 			typeof input === "string"
 				? input
@@ -471,5 +473,59 @@ test("the environment filter shows only when there is a choice", async () => {
 	expect(has("Environment")).toBe(true);
 	await act(async () => root.unmount());
 	responses["/api/obs/api/public/v2/metrics"] = metrics;
+	container.remove();
+});
+
+test("the Export key downloads the traces of the current filters", async () => {
+	window.location.hash = "#/traces?q=name%3Achat&level=ERROR";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const exportKey = () =>
+		container.querySelector(
+			'[aria-label="Export traces as JSON"]',
+		) as HTMLElement;
+
+	let root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	const href = new URL(
+		exportKey().getAttribute("href") ?? "",
+		"http://localhost",
+	);
+	expect(exportKey().tagName).toBe("A");
+	expect(href.pathname).toBe("/api/obs/api/public/export/traces");
+	expect(href.searchParams.get("q")).toBe("(name:chat) level:ERROR");
+	expect(href.searchParams.get("fromTimestamp")).toBeTruthy();
+	await act(async () => root.unmount());
+
+	// A link cannot send headers, so the key fetches the file.
+	const exportPath = "/api/obs/api/public/export/traces";
+	responses[exportPath] = { data: [], truncated: false };
+	const saved: string[] = [];
+	const click = HTMLAnchorElement.prototype.click;
+	HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+		saved.push(this.download);
+	};
+	root = createRoot(container);
+	await act(async () =>
+		root.render(
+			<ObservabilityPortal
+				baseUrl="/api/obs"
+				requestInit={{ headers: { authorization: "Bearer t" } }}
+			/>,
+		),
+	);
+	await settle();
+	expect(exportKey().tagName).toBe("BUTTON");
+	await act(async () => exportKey().click());
+	await settle();
+	expect(requests.some((r) => r.startsWith(`${exportPath}?q=`))).toBe(true);
+	expect(lastInit?.headers).toEqual({ authorization: "Bearer t" });
+	expect(saved).toEqual(["traces.json"]);
+	HTMLAnchorElement.prototype.click = click;
+	delete responses[exportPath];
+	await act(async () => root.unmount());
 	container.remove();
 });

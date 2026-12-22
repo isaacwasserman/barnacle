@@ -48,7 +48,7 @@ function View({
 	if (section === "timeline") return <HwLiveView connection={connection} />;
 	if (section === "connect" && mcpUrl) return <HwConnectView url={mcpUrl} />;
 	if (section === "traces" && id) return <HwTraceDetailView id={id} />;
-	if (section === "traces") return <HwTracesView />;
+	if (section === "traces") return <HwTracesView connection={connection} />;
 	if (section === "sessions" && id) return <HwSessionDetailView id={id} />;
 	if (section === "sessions") return <HwSessionsView />;
 	if (section === "users") return <HwUsersView />;

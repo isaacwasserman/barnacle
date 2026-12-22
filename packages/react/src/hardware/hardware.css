@@ -1429,6 +1429,36 @@
 	font-size: 0.85em;
 }
 /* A toggle group: keys joined side by side in one recessed slot. */
+/*
+ * A count LCD with a small flush key on its right edge, in one frame. The key
+ * sits level with the glass, so the WebGL rig does not draw it.
+ */
+.hw-counter-group {
+	display: inline-flex;
+	align-items: stretch;
+	border-radius: 3px;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 1px 0 var(--hw-bevel-hi);
+}
+.barnacle-hw .hw-counter-group > .hw-lcd {
+	border-radius: 0;
+	box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.75);
+}
+.barnacle-hw[data-theme="light"] .hw-counter-group > .hw-lcd {
+	box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
+}
+.hw-counter-group > .hw-button,
+.hw-counter-group > .hw-button:hover,
+.hw-counter-group > .hw-button:active {
+	min-height: 0;
+	padding: 0 4px;
+	border-radius: 0;
+	transform: none;
+	box-shadow: inset 0 1px 0 var(--hw-bevel-hi), inset 1px 0 0 rgb(0 0 0 / 0.6);
+}
+.hw-counter-group > .hw-button:active {
+	box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55), inset 1px 0 0 rgb(0 0 0 / 0.6);
+}
 .hw-segment {
 	display: inline-flex;
 	padding: 2px;

@@ -1,4 +1,5 @@
 import { TRACE_SEARCH_FIELDS } from "@barnacle/core/client";
+import { useState } from "react";
 import { AliasProvider, AliasText } from "../../components/alias.js";
 import { errorMessage, useAsync, useClient } from "../../lib/api.js";
 import {
@@ -9,7 +10,11 @@ import {
 	formatRelative,
 	shortId,
 } from "../../lib/format.js";
-import { fieldQuery, useNav } from "../../lib/portal-state.js";
+import {
+	type PortalProps,
+	fieldQuery,
+	useNav,
+} from "../../lib/portal-state.js";
 import { cn } from "../../lib/utils.js";
 import { KeyIcon } from "../icons.js";
 import { Led, LedLadder } from "../led.js";
@@ -79,7 +84,86 @@ function SortHead({
 	);
 }
 
-export function HwTracesView() {
+const EXPORT_PATH = "/api/public/export/traces";
+
+/**
+ * Downloads the traces of the current filters. A link streams the file to
+ * disk; a link cannot send headers, so with `requestInit.headers` the file
+ * comes through fetch and stays in memory until the browser saves it.
+ */
+function ExportKey({
+	connection: { baseUrl, requestInit },
+	filters,
+}: {
+	connection: PortalProps;
+	filters: Record<string, string | undefined>;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const search = new URLSearchParams(
+		Object.entries(filters).filter((e): e is [string, string] => !!e[1]),
+	);
+	const url = `${baseUrl.replace(/\/$/, "")}${EXPORT_PATH}?${search}`;
+	const headers = requestInit?.headers as Record<string, string> | undefined;
+
+	const download = async () => {
+		setBusy(true);
+		setError(null);
+		try {
+			const res = await fetch(url, {
+				credentials: requestInit?.credentials ?? "include",
+				headers,
+			});
+			if (!res.ok) throw new Error(`Export failed (${res.status})`);
+			const href = URL.createObjectURL(await res.blob());
+			const link = document.createElement("a");
+			link.href = href;
+			link.download = "traces.json";
+			link.click();
+			URL.revokeObjectURL(href);
+		} catch (cause) {
+			setError(errorMessage(cause));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const label = error ?? "Export traces as JSON";
+	const icon = (
+		<>
+			<KeyIcon name="download" size={8} />
+			{error ? (
+				<span role="alert" className="sr-only">
+					{error}
+				</span>
+			) : null}
+		</>
+	);
+	return headers && Object.keys(headers).length ? (
+		<button
+			type="button"
+			aria-label={label}
+			title={label}
+			disabled={busy}
+			onClick={download}
+			className={cn("hw-button hw-silk", error && "text-error")}
+		>
+			{icon}
+		</button>
+	) : (
+		<a
+			className="hw-button hw-silk"
+			href={url}
+			download="traces.json"
+			aria-label={label}
+			title={label}
+		>
+			{icon}
+		</a>
+	);
+}
+
+export function HwTracesView({ connection }: { connection: PortalProps }) {
 	const client = useClient();
 	const { route, scope, go } = useNav();
 	const q = route.params.get("q") ?? "";
@@ -157,7 +241,20 @@ export function HwTracesView() {
 					title="Traces"
 					meta={
 						state.data ? (
-							<Counter value={state.data.meta.totalItems} caption="Found" />
+							<Counter
+								value={state.data.meta.totalItems}
+								caption="Found"
+								action={
+									<ExportKey
+										connection={connection}
+										filters={{
+											q: query.q,
+											fromTimestamp: query.fromTimestamp,
+											environment: query.environment,
+										}}
+									/>
+								}
+							/>
 						) : null
 					}
 				>

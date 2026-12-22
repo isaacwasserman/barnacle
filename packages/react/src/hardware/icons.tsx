@@ -113,6 +113,7 @@ const KEY_PATHS = {
 	last: "M5 5v14l10-7Zm11.5 0H19v14h-2.5Z",
 	asc: "M12 6l7 11H5Z",
 	desc: "M12 18 5 7h14Z",
+	download: "M10 3h4v7h4l-6 6.5L6 10h4ZM4 18.5h16V21H4Z",
 } as const;
 
 export function KeyIcon({
