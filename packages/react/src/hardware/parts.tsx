@@ -112,39 +112,51 @@ export function Strip({
 /**
  * A count on a small LCD with a printed caption, for a module's title row.
  * With `action`, the caption comes first and the action key joins the LCD.
+ * `stacked` prints the caption above a larger LCD, for a filter row.
  */
 export function Counter({
 	value,
 	caption,
 	action,
-}: { value: number; caption: string; action?: ReactNode }) {
+	stacked,
+}: {
+	value: number;
+	caption: string;
+	action?: ReactNode;
+	stacked?: boolean;
+}) {
 	const text = formatNumber(value);
 	const lcd = (
 		<Lcd
 			value={text}
 			kind="dot"
 			cells={Math.max(3, text.length)}
-			size={12}
+			size={stacked ? 15 : 12}
 			tint="blue"
 			label={caption}
-			className="px-2 py-0.5"
+			className={stacked ? "px-2.5 py-0.5" : "px-2 py-0.5"}
 		/>
 	);
 	const silk = <span className="hw-silk hw-silk-dim">{caption}</span>;
-	if (!action)
+	const display = action ? (
+		<span className="hw-counter-group" data-size={stacked ? "lg" : undefined}>
+			{lcd}
+			{action}
+		</span>
+	) : (
+		lcd
+	);
+	if (stacked)
 		return (
-			<span className="flex items-center gap-2">
-				{lcd}
+			<span className="flex flex-col items-start gap-1.5">
 				{silk}
+				{display}
 			</span>
 		);
 	return (
 		<span className="flex items-center gap-2">
-			{silk}
-			<span className="hw-counter-group">
-				{lcd}
-				{action}
-			</span>
+			{action ? silk : display}
+			{action ? display : silk}
 		</span>
 	);
 }
@@ -291,13 +303,19 @@ export function Transport({
 	return (
 		<nav
 			aria-label="Pages"
-			className="flex flex-wrap items-center justify-between gap-4"
+			className="hw-transport flex flex-wrap items-center justify-between gap-4"
 		>
-			<Strip>
-				{total
-					? `${formatNumber(offset + 1)}–${formatNumber(Math.min(offset + limit, total))} of ${formatNumber(total)}`
-					: "No results"}
-			</Strip>
+			<Lcd
+				kind="dot"
+				tint="blue"
+				size={12}
+				className="px-2 py-0.5"
+				value={
+					total
+						? `${formatNumber(offset + 1)}–${formatNumber(Math.min(offset + limit, total))} of ${formatNumber(total)}`
+						: "No results"
+				}
+			/>
 			<div className="flex items-center gap-2">
 				<PushButton
 					aria-label="First page"
@@ -314,13 +332,24 @@ export function Transport({
 					<KeyIcon name="prev" />
 				</PushButton>
 				<Lcd
-					value={`${page}`.padStart(2, " ")}
+					kind="dot"
+					tint="blue"
+					value={`${page}`}
 					cells={3}
-					size={18}
+					size={12}
+					className="px-2 py-0.5"
 					label={`Page ${page} of ${pages}`}
 				/>
 				<span className="hw-silk hw-silk-dim">of</span>
-				<Lcd value={`${pages}`} cells={3} size={18} label="Pages" />
+				<Lcd
+					kind="dot"
+					tint="blue"
+					value={`${pages}`}
+					cells={3}
+					size={12}
+					className="px-2 py-0.5"
+					label="Pages"
+				/>
 				<PushButton
 					aria-label="Next page"
 					disabled={page >= pages}
@@ -457,7 +486,7 @@ export function KeyGroup<T extends string>({
 }: {
 	label: string;
 	value: T;
-	options: { value: T; label: string; led?: "green" | "amber" | "red" }[];
+	options: { value: T; label: string }[];
 	onChange: (value: T) => void;
 }) {
 	return (
@@ -480,7 +509,7 @@ export function KeyGroup<T extends string>({
 							className="hw-button hw-silk flex-1 whitespace-nowrap"
 							onClick={() => onChange(o.value)}
 						>
-							<Led on={on} color={o.led ?? "amber"} size={6} />
+							<Led on={on} color="amber" size={6} />
 							{o.label}
 						</button>
 					);
@@ -583,14 +612,18 @@ export function TagChips({
 export function SignalState({
 	state,
 	title,
+	surface = "panel",
 	children,
 	onRetry,
 }: {
 	state: "empty" | "loading" | "error";
 	title: string;
+	/** On glass, the text shows on the screen itself, without LCD windows. */
+	surface?: "panel" | "glass";
 	children?: ReactNode;
 	onRetry?: () => void;
 }) {
+	const tint = state === "error" ? "red" : "blue";
 	return (
 		<div
 			role={state === "error" ? "alert" : "status"}
@@ -598,21 +631,30 @@ export function SignalState({
 		>
 			<div className="flex items-center gap-3">
 				<Led
-					on
+					on={state !== "empty"}
 					blink={state === "loading"}
-					color={
-						state === "error" ? "red" : state === "loading" ? "amber" : "green"
-					}
+					color={state === "error" ? "red" : "amber"}
 				/>
-				<Lcd
-					kind="dot"
-					value={title.toUpperCase()}
-					size={16}
-					tint={state === "error" ? "red" : undefined}
-				/>
+				{surface === "glass" ? (
+					<span className="hw-silk hw-glow-text">{title}</span>
+				) : (
+					<Lcd
+						kind="dot"
+						value={title.toUpperCase()}
+						size={12}
+						tint={tint}
+						className="px-2 py-0.5"
+					/>
+				)}
 			</div>
 			{children ? (
-				<Strip className="hw-strip-block max-w-md">{children}</Strip>
+				surface === "glass" ? (
+					<p className="hw-glass-dim max-w-md text-sm">{children}</p>
+				) : (
+					<Strip tint={tint} className="hw-strip-block hw-strip-dot max-w-md">
+						{children}
+					</Strip>
+				)
 			) : null}
 			{onRetry ? <PushButton onClick={onRetry}>Retry</PushButton> : null}
 		</div>
@@ -621,13 +663,15 @@ export function SignalState({
 
 /**
  * The edge of a column that the user can resize: a drag or the arrow keys
- * change its width, and a double click resets it.
+ * change its width, and a double click resets it. With edge "start" the
+ * handle is on the column's left edge, so a drag to the left widens it.
  */
 export function ColumnResizer({
 	label,
 	width,
 	min,
 	max,
+	edge = "end",
 	onChange,
 	onCommit,
 	onReset,
@@ -637,15 +681,18 @@ export function ColumnResizer({
 	width: number;
 	min: number;
 	max: number;
+	edge?: "start" | "end";
 	onChange: (width: number) => void;
 	onCommit: (width: number) => void;
 	onReset: () => void;
 	style: CSSProperties;
 }) {
 	const [drag, setDrag] = useState<{ x: number; width: number } | null>(null);
+	const sign = edge === "start" ? -1 : 1;
 	const clamp = (next: number) =>
 		Math.round(Math.min(max, Math.max(min, next)));
-	const at = (x: number) => clamp((drag?.width ?? width) + x - (drag?.x ?? x));
+	const at = (x: number) =>
+		clamp((drag?.width ?? width) + sign * (x - (drag?.x ?? x)));
 	return (
 		<div
 			role="separator"
@@ -676,7 +723,7 @@ export function ColumnResizer({
 					e.key === "ArrowLeft" ? -24 : e.key === "ArrowRight" ? 24 : 0;
 				if (!step) return;
 				e.preventDefault();
-				onCommit(clamp(width + step));
+				onCommit(clamp(width + sign * step));
 			}}
 		/>
 	);

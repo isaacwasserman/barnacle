@@ -66,7 +66,6 @@ export function HardwareGallery() {
 								<PushButton
 									key={s}
 									led
-									ledColor="amber"
 									active={section === s}
 									aria-current={section === s ? "page" : undefined}
 									onClick={() => setSection(s)}

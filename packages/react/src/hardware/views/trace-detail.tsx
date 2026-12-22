@@ -30,7 +30,7 @@ import { type TreeNode, buildTree, flattenTree } from "../../lib/tree.js";
 import { cn } from "../../lib/utils.js";
 import { TypeIcon } from "../icons.js";
 import { Lcd } from "../lcd.js";
-import { Module } from "../module.js";
+import { Module, RackRow } from "../module.js";
 import {
 	ColumnResizer,
 	Field,
@@ -795,7 +795,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 
 	if (state.error)
 		return (
-			<Module>
+			<Module inset>
 				{statusOf(state.error) === 404 ? (
 					<SignalState state="empty" title="Not found">
 						It may still be arriving. Spans can take a few seconds to show.
@@ -810,7 +810,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 	const trace = state.data;
 	if (!trace)
 		return (
-			<Module>
+			<Module inset>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -843,45 +843,47 @@ export function HwTraceDetailView({ id }: { id: string }) {
 						className="mt-5"
 					/>
 				</Module>
-				<div
-					ref={split}
-					className="grid grid-cols-1 gap-y-2 xl:grid-cols-[minmax(0,1fr)_16px_var(--inspector-width)]"
-					style={
-						{
-							"--inspector-width": `max(340px, min(${panel.width}px, calc(100% - 640px)))`,
-						} as CSSProperties
-					}
-				>
-					<Module title="Timeline" className="min-w-0">
-						<Arrangement
-							trace={trace}
-							selected={observation ? observation.id : ROOT}
-							onSelect={select}
-						/>
-					</Module>
-					<ResizeHandle
-						container={split}
-						width={panel.width}
-						min={340}
-						minRest={640}
-						onChange={panel.setWidth}
-						onCommit={panel.commit}
-						onReset={panel.reset}
-						label="Resize the details panel"
-					/>
-					<Module title="Inspector" className="min-w-0">
-						{observation ? (
-							<ObservationInspector
-								observation={observation}
-								scores={scores.filter(
-									(score) => observationIdOf(score) === observation.id,
-								)}
+				<RackRow>
+					<div
+						ref={split}
+						className="grid min-w-0 flex-1 grid-cols-1 gap-y-2 xl:grid-cols-[minmax(0,1fr)_16px_var(--inspector-width)]"
+						style={
+							{
+								"--inspector-width": `max(340px, min(${panel.width}px, calc(100% - 640px)))`,
+							} as CSSProperties
+						}
+					>
+						<Module title="Timeline" className="min-w-0">
+							<Arrangement
+								trace={trace}
+								selected={observation ? observation.id : ROOT}
+								onSelect={select}
 							/>
-						) : (
-							<TraceInspector trace={trace} />
-						)}
-					</Module>
-				</div>
+						</Module>
+						<ResizeHandle
+							container={split}
+							width={panel.width}
+							min={340}
+							minRest={640}
+							onChange={panel.setWidth}
+							onCommit={panel.commit}
+							onReset={panel.reset}
+							label="Resize the details panel"
+						/>
+						<Module title="Inspector" className="min-w-0">
+							{observation ? (
+								<ObservationInspector
+									observation={observation}
+									scores={scores.filter(
+										(score) => observationIdOf(score) === observation.id,
+									)}
+								/>
+							) : (
+								<TraceInspector trace={trace} />
+							)}
+						</Module>
+					</div>
+				</RackRow>
 			</div>
 		</AliasProvider>
 	);
