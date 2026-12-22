@@ -53,8 +53,9 @@ export function HwOverviewView() {
 							</SignalState>
 						)}
 					</div>
-					{data && !state.error ? <ErrorMeter data={data} /> : null}
-					<RangeKnob />
+					<div className="self-center max-sm:self-end">
+						<RangeKnob />
+					</div>
 				</div>
 			</Module>
 			{data && !state.error ? <Overview data={data} /> : null}
@@ -70,7 +71,16 @@ function Totals({ data: { totals } }: { data: OverviewData }) {
 				reading={segCount(totals.traces)}
 				hint={`${formatNumber(totals.observations)} observations`}
 			/>
-			<Readout label="Errors" reading={segCount(totals.errors)} tint="red" />
+			<VuMeter
+				label="Error rate"
+				unit="ERR %"
+				marks={ERROR_MARKS}
+				redline={0.4}
+				value={totals.errors / totals.traces / ERROR_SCALE}
+				fill
+				// The space of a readout's unit column, so the face is as wide as an LCD.
+				className="pr-8"
+			/>
 			<Readout label="Cost" reading={segCost(totals.totalCost)} tint="blue" />
 			<Readout
 				label="Tokens"
@@ -89,20 +99,6 @@ function Totals({ data: { totals } }: { data: OverviewData }) {
 				hint={`${formatNumber(totals.sessions)} sessions`}
 			/>
 		</div>
-	);
-}
-
-function ErrorMeter({ data: { totals } }: { data: OverviewData }) {
-	return (
-		<VuMeter
-			label="Error rate"
-			unit="ERR %"
-			marks={ERROR_MARKS}
-			redline={0.4}
-			value={totals.errors / totals.traces / ERROR_SCALE}
-			width={180}
-			className="flex-none"
-		/>
 	);
 }
 

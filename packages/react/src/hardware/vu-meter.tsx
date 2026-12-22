@@ -16,6 +16,8 @@ function point(r: number, deg: number) {
 
 const angleOf = (fraction: number) => -SPREAD + fraction * SPREAD * 2;
 
+const OVERRUN = { x: -400, y: -400, width: 1000, height: 1000 };
+
 function prefersReducedMotion() {
 	return (
 		typeof window !== "undefined" &&
@@ -23,7 +25,11 @@ function prefersReducedMotion() {
 	);
 }
 
-/** An analog needle meter. `value` is 0 to 1; above `redline` the scale is red. */
+/**
+ * An analog needle meter. `value` is 0 to 1; above `redline` the scale is red.
+ * With `fill`, the meter fills its container like a `Readout`, in place of
+ * `width`: the label goes on top, and a cropped scale is centered in the face.
+ */
 export function VuMeter({
 	value,
 	label,
@@ -31,6 +37,7 @@ export function VuMeter({
 	marks = ["0", "20", "40", "60", "80", "100"],
 	redline = 0.8,
 	width = 200,
+	fill = false,
 	className,
 }: {
 	value: number;
@@ -39,6 +46,7 @@ export function VuMeter({
 	marks?: string[];
 	redline?: number;
 	width?: number;
+	fill?: boolean;
 	className?: string;
 }) {
 	const id = useId();
@@ -77,6 +85,9 @@ export function VuMeter({
 	}, [target]);
 
 	const ticks = 21;
+	const caption = (
+		<span className={fill ? "hw-silk hw-silk-dim" : "hw-silk"}>{label}</span>
+	);
 	return (
 		<div
 			role="meter"
@@ -84,22 +95,39 @@ export function VuMeter({
 			aria-valuemin={0}
 			aria-valuemax={1}
 			aria-valuenow={value}
-			className={cn("inline-flex flex-col items-center gap-1.5", className)}
+			className={cn(
+				"flex-col gap-1.5",
+				fill ? "flex items-start" : "inline-flex items-center",
+				className,
+			)}
 		>
-			<div className="hw-vu" style={{ width, height: width * 0.6 }}>
+			{fill ? caption : null}
+			<div
+				className={cn("hw-vu", fill && "min-h-0 flex-1 self-stretch")}
+				style={fill ? undefined : { width, height: width * 0.6 }}
+			>
 				<svg
-					viewBox="0 0 200 120"
-					className="block size-full"
+					// The `fill` view cuts the empty face above the marks and most of the base strip.
+					viewBox={fill ? "0 22 200 90" : "0 0 200 120"}
+					className="absolute inset-0 size-full"
 					aria-hidden="true"
 				>
 					<defs>
-						<radialGradient id={`${id}l`} cx="50%" cy="100%" r="90%">
+						<radialGradient
+							id={`${id}l`}
+							gradientUnits="userSpaceOnUse"
+							cx="100"
+							cy="120"
+							r="180"
+							gradientTransform="translate(0 48) scale(1 0.6)"
+						>
 							<stop offset="0" className="hw-vu-lamp" />
 							<stop offset="1" stopOpacity="0" className="hw-vu-lamp" />
 						</radialGradient>
 					</defs>
-					<rect width="200" height="120" className="hw-vu-face" />
-					<rect width="200" height="120" fill={`url(#${id}l)`} />
+					{/* Face layers overrun the viewBox to fill a `fill` face of any shape. */}
+					<rect {...OVERRUN} className="hw-vu-face" />
+					<rect {...OVERRUN} fill={`url(#${id}l)`} />
 					<path
 						d={`M ${point(RADIUS, angleOf(0)).join(" ")} A ${RADIUS} ${RADIUS} 0 0 1 ${point(RADIUS, angleOf(redline)).join(" ")}`}
 						fill="none"
@@ -172,10 +200,10 @@ export function VuMeter({
 						/>
 					</g>
 					<rect
-						x="0"
+						x={OVERRUN.x}
 						y="104"
-						width="200"
-						height="16"
+						width={OVERRUN.width}
+						height="200"
 						className="hw-vu-ink-fill"
 						opacity="0.92"
 					/>
@@ -188,7 +216,7 @@ export function VuMeter({
 					className="absolute top-2 right-2"
 				/>
 			</div>
-			<span className="hw-silk">{label}</span>
+			{fill ? null : caption}
 		</div>
 	);
 }
