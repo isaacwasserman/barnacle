@@ -375,7 +375,7 @@ export function HwTracesView({ connection }: { connection: PortalProps }) {
 														scores={scores.filter(
 															(score) => traceIdOf(score) === trace.id,
 														)}
-														className="h-6 min-w-0 items-center overflow-hidden max-sm:hidden"
+														className="h-6 min-w-0 items-center overflow-hidden max-sm:hidden *:h-6"
 													/>
 												</div>
 												<div

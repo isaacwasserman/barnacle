@@ -80,7 +80,7 @@ export function traceIdOf(score: Score): string | null {
 }
 
 /** A number, True or False, or a chip for a category. */
-function ScoreValue({ score }: { score: Score }) {
+export function ScoreValue({ score }: { score: Score }) {
 	if (typeof score.value === "string")
 		return (
 			<span

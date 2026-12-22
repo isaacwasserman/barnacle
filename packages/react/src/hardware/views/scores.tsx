@@ -1,5 +1,4 @@
 import type { Score } from "@barnacle/core/client";
-import type { CSSProperties } from "react";
 import { errorMessage, useAsync, useClient } from "../../lib/api.js";
 import { formatDateTime, formatRelative, shortId } from "../../lib/format.js";
 import { useNav } from "../../lib/portal-state.js";
@@ -12,9 +11,8 @@ import {
 	SearchDisplay,
 	SignalState,
 	rowAction,
-	tagHue,
 } from "../parts.js";
-import { formatScoreValue } from "../scores.js";
+import { ScoreValue } from "../scores.js";
 import { PushButton } from "../switch.js";
 import { Th } from "./list.js";
 
@@ -120,12 +118,8 @@ export function HwScoresView() {
 											<td className="overflow-hidden px-3 py-1.5">
 												<button
 													type="button"
-													className="hw-chip"
-													style={
-														{
-															"--chip-hue": tagHue(score.name),
-														} as CSSProperties
-													}
+													className="block max-w-full truncate text-left hover:underline"
+													title={`Show only ${score.name}`}
 													onClick={(e) => {
 														e.stopPropagation();
 														go(["scores"], { name: score.name });
@@ -134,8 +128,8 @@ export function HwScoresView() {
 													{score.name}
 												</button>
 											</td>
-											<td className="hw-glow-text overflow-hidden px-3 py-1.5 break-words">
-												{formatScoreValue(score)}
+											<td className="overflow-hidden px-3 py-1.5 break-words">
+												<ScoreValue score={score} />
 											</td>
 											<td className="overflow-hidden px-3 py-1.5 max-sm:hidden">
 												<div
