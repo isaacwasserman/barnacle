@@ -33,3 +33,11 @@ export function HardwareRoot({
 		</div>
 	);
 }
+
+/**
+ * A `.barnacle-hw` box for content that a portal moves out of the portal's
+ * root, so that the portal's styles still apply to it. It draws no box.
+ */
+export function HardwareLayer({ children }: { children: ReactNode }) {
+	return <div className="barnacle-hw hw-layer">{children}</div>;
+}
