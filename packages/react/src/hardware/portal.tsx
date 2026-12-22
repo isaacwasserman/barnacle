@@ -16,6 +16,7 @@ import { PushButton, Toggle } from "./switch.js";
 import { HwConnectView } from "./views/connect.js";
 import { HwLiveView } from "./views/live.js";
 import { HwOverviewView } from "./views/overview.js";
+import { HwScoresView } from "./views/scores.js";
 import { HwSessionDetailView } from "./views/session-detail.js";
 import { HwSessionsView } from "./views/sessions.js";
 import { HwTraceDetailView } from "./views/trace-detail.js";
@@ -34,7 +35,14 @@ export type ObservabilityPortalProps = PortalProps & {
 };
 
 /** Sections whose data follows the environment. */
-const SCOPED = new Set(["overview", "traces", "sessions", "users", "timeline"]);
+const SCOPED = new Set([
+	"overview",
+	"traces",
+	"sessions",
+	"users",
+	"scores",
+	"timeline",
+]);
 
 function View({
 	mcpUrl,
@@ -52,11 +60,12 @@ function View({
 	if (section === "sessions" && id) return <HwSessionDetailView id={id} />;
 	if (section === "sessions") return <HwSessionsView />;
 	if (section === "users") return <HwUsersView />;
+	if (section === "scores") return <HwScoresView />;
 	return <HwOverviewView />;
 }
 
 /**
- * The observability portal: overview, traces, sessions, and users, drawn as a
+ * The observability portal: overview, traces, sessions, users, and scores, drawn as a
  * rack of studio hardware. It keeps its route in `location.hash`, so mount it
  * on any host route.
  */

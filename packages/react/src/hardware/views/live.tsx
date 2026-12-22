@@ -64,6 +64,11 @@ import {
 	Strip,
 } from "../parts.js";
 import { HardwareRoot } from "../root.js";
+import {
+	observationIdOf,
+	useSessionScores,
+	useTraceScores,
+} from "../scores.js";
 import { PushButton, Toggle } from "../switch.js";
 import { SessionSummary } from "./session-detail.js";
 import {
@@ -1671,6 +1676,7 @@ function TracePreview({
 		() => client("/api/public/v2/traces/:id", { params: { id } }),
 		`${id}@${version}`,
 	);
+	const scores = useTraceScores(id, version) ?? [];
 	const [selected, setSelected] = useState(observation ?? ROOT);
 	const trace = state.data?.id === id ? state.data : undefined;
 	if (!trace) {
@@ -1691,7 +1697,7 @@ function TracePreview({
 	const picked = trace.observations.find((o) => o.id === selected);
 	return (
 		<AliasProvider aliases={trace.aliases}>
-			<TraceSummary trace={trace} open={open} compact />
+			<TraceSummary trace={trace} scores={scores} open={open} compact />
 			<Arrangement
 				trace={trace}
 				selected={picked ? picked.id : ROOT}
@@ -1699,7 +1705,12 @@ function TracePreview({
 				compact
 			/>
 			{picked ? (
-				<ObservationInspector observation={picked} />
+				<ObservationInspector
+					observation={picked}
+					scores={scores.filter(
+						(score) => observationIdOf(score) === picked.id,
+					)}
+				/>
 			) : (
 				<TraceInspector trace={trace} />
 			)}
@@ -1725,6 +1736,7 @@ function SessionPreview({
 		() => client("/api/public/v2/sessions/:id", { params: { id } }),
 		`${id}@${version}`,
 	);
+	const scores = useSessionScores(id, version);
 	const [selected, setSelected] = useState<string | null>(null);
 	const session = state.data?.id === id ? state.data : undefined;
 	if (!session)
@@ -1738,7 +1750,7 @@ function SessionPreview({
 	const shown = selected ?? session.traces.at(-1)?.id;
 	return (
 		<AliasProvider aliases={session.aliases}>
-			<SessionSummary session={session} open={open} compact />
+			<SessionSummary session={session} scores={scores} open={open} compact />
 			<Screen title="Conversation" bodyClassName="flex flex-col">
 				<ol>
 					{session.traces.map((t, index) => (

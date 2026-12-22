@@ -298,7 +298,7 @@ import "@barnacle/react/styles.css";
 
 The stylesheet is precompiled, so your app does not need Tailwind. All of its rules apply only inside the portal's `.barnacle-hw` root, and it does not change the rest of the page. It includes the portal's fonts (Sixtyfour, Atkinson Hyperlegible Next, Red Hat Mono, DSEG7 Classic, and Doto, each under the SIL Open Font License), so the portal makes no requests to font hosts.
 
-The keys, knobs, and switches get their light and depth from a WebGL2 canvas. Without WebGL2, the portal draws them with CSS only. With `prefers-reduced-motion`, the portal does not animate.
+The keys, knobs, and switches get their light and depth from a WebGL2 canvas. A key on a glass display is flat, as a part of the display, and shows its state with a lit fill. Without WebGL2, the portal draws them with CSS only. With `prefers-reduced-motion`, the portal does not animate.
 
 The portal has a dark theme and a light theme. By default it follows the system setting, and a switch in its header lets the user change the theme. The portal saves that choice in `localStorage`. To set the theme from your app, for example to follow your own theme setting, pass `theme`. The switch is then hidden:
 
@@ -490,6 +490,8 @@ const client = createBarnacleClient({ baseURL: "/api/observability", credentials
 const page = await client("/api/public/v2/traces", { query: { q: "level:ERROR", limit: "20" } });
 ```
 
+The module also exports the types of the results, such as `TraceDetail`, `SessionDetail`, and `Score`.
+
 ### MCP server
 
 `POST <basePath>/mcp` is a read-only MCP server (Streamable HTTP, stateless). It is off until you set `mcp` in the config; without it, the path answers `404`.
@@ -563,6 +565,8 @@ await langfuse.score.flush();
 ```
 
 A score is on a `traceId` (with an optional `observationId`) or on a `sessionId`. The trace does not need to exist yet. `POST /api/public/scores` takes an array and answers `202`, or `207` with `{ accepted, rejected, errors }` when some scores are not valid. One score object (the older form) answers `200` with `{ id }`, or `400`. The body limit is `maxIngestionBytes`. Barnacle has no datasets, score configs, or annotation queues, so a score with `datasetRunId`, `configId`, `queueId`, or source `ANNOTATION` is rejected. `DELETE /api/public/scores/{id}` deletes a score. Both need the key pair. Read scores with [`GET /api/public/v3/scores`](#langfuse-endpoints).
+
+In the portal, **Scores** lists every score, newest first, with a filter by name; a click opens the trace, observation, or session it is on. Each score shows as its name and its value: True or False, a number, or a chip for a category. The traces list shows each trace's scores. A trace page and a session page show their scores in a Scores screen below the summary, one line for each score in order of name: its value, its comment clamped to two lines, and the observation it is on, which a click selects. A click on a comment shows all of it, the time and source of the score, and its metadata. A name that shows more than once on one subject shows the time of each score, and when there are more than nine scores, the screen shows eight and a button for the rest. The inspector of an observation lists its scores, and each turn of a session shows the scores of its trace in its title bar.
 
 ## Retention
 

@@ -28,6 +28,7 @@ export type {
 export type { Alias } from "./aliases.js";
 export type { Condition } from "./conditions.js";
 export type { MetricsQuery, MetricsRow } from "./metrics.js";
+export type { Score } from "./scores.js";
 export type { LiveObservation, LiveSnapshot, LiveTrace } from "./live.js";
 export {
 	LIVE_GROUP_BY,

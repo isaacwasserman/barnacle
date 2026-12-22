@@ -31,6 +31,7 @@ import {
 	readablePreview,
 	rowAction,
 } from "../parts.js";
+import { ScoreReadings, loadScores, traceIdOf } from "../scores.js";
 
 const PAGE_SIZE = 50;
 const SEARCH_FIELDS = Object.entries(TRACE_SEARCH_FIELDS).map(
@@ -201,6 +202,10 @@ export function HwTracesView({ connection }: { connection: PortalProps }) {
 			order: sort === column && order === "desc" ? "asc" : null,
 		});
 	const rows = state.data?.data ?? [];
+	const traceIds = rows.map((trace) => trace.id);
+	const scores =
+		useAsync(() => loadScores(client, { traceIds }), traceIds.join(",")).data ??
+		[];
 	const max = {
 		latency: Math.max(0, ...rows.map((t) => t.latencyMs ?? 0)),
 		cost: Math.max(0, ...rows.map((t) => t.totalCost ?? 0)),
@@ -364,7 +369,13 @@ export function HwTracesView({ connection }: { connection: PortalProps }) {
 														onSelect={(tag) =>
 															addFilter(fieldQuery("tag", tag))
 														}
-														className="min-w-0 flex-nowrap overflow-hidden max-sm:hidden"
+														className="shrink-0 flex-nowrap max-sm:hidden"
+													/>
+													<ScoreReadings
+														scores={scores.filter(
+															(score) => traceIdOf(score) === trace.id,
+														)}
+														className="h-6 min-w-0 items-center overflow-hidden max-sm:hidden *:h-6"
 													/>
 												</div>
 												<div

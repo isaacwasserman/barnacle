@@ -55,6 +55,7 @@ export const SECTIONS = [
 	{ id: "traces", label: "Traces" },
 	{ id: "sessions", label: "Sessions" },
 	{ id: "users", label: "Users" },
+	{ id: "scores", label: "Scores" },
 ] as const;
 
 /**
