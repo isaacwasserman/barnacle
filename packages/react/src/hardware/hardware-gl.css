@@ -1,7 +1,8 @@
 /*
  * Rules for the WebGL rig. When it runs, the root has data-gl, and the rig
  * draws the tactile controls (keys, knobs, fader caps, toggles), so their CSS
- * paint goes away. Panels, displays, text, scales and LEDs stay in CSS.
+ * paint goes away. Panels, displays, text, scales, LEDs, and the flat keys on
+ * a glass screen stay in CSS.
  * The canvas lies over the panels; key labels lie over the canvas.
  */
 .hw-gl-canvas {
@@ -15,7 +16,8 @@
 .barnacle-hw[data-gl] > .hw-gl-canvas {
 	display: block;
 }
-.barnacle-hw[data-gl] :is([data-gl="key"], [data-gl="fader-cap"]) {
+.barnacle-hw[data-gl]
+	:is([data-gl="key"], [data-gl="fader-cap"]):not(.hw-glass *) {
 	background: none;
 	box-shadow: none;
 }

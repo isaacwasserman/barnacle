@@ -66,6 +66,7 @@ const observation = (
 });
 
 const requests: string[] = [];
+/** A response body, or a function of the request URL that returns one. */
 const responses: Record<string, unknown> = {
 	"/api/obs/api/public/v2/metrics": {
 		data: [{ environment: "default", count_count: 1 }],
@@ -141,7 +142,8 @@ beforeAll(() => {
 		if (signedOut) {
 			return Response.json({ message: "Sign in" }, { status: 401 });
 		}
-		const body = responses[url.pathname];
+		const entry = responses[url.pathname];
+		const body = typeof entry === "function" ? entry(url) : entry;
 		return new Response(JSON.stringify(body ?? { message: "not found" }), {
 			status: body ? 200 : 404,
 			headers: { "content-type": "application/json" },
@@ -528,4 +530,186 @@ test("the Export key downloads the traces of the current filters", async () => {
 	delete responses[exportPath];
 	await act(async () => root.unmount());
 	container.remove();
+});
+
+test("shows scores on a trace, its observations, and a session", async () => {
+	const scoresPath = "/api/obs/api/public/v3/scores";
+	const sessionPath = "/api/obs/api/public/v2/sessions/session-1";
+	const score = (
+		id: string,
+		name: string,
+		value: number | boolean | string,
+		subject: Record<string, string>,
+		comment: string | null = null,
+	) => ({
+		id,
+		projectId: "barnacle",
+		name,
+		value,
+		dataType:
+			typeof value === "boolean"
+				? "BOOLEAN"
+				: typeof value === "number"
+					? "NUMERIC"
+					: "CATEGORICAL",
+		source: "API",
+		timestamp: "2026-01-01T00:00:03.000Z",
+		environment: "default",
+		createdAt: "2026-01-01T00:00:03.000Z",
+		updatedAt: "2026-01-01T00:00:03.000Z",
+		comment,
+		configId: null,
+		metadata: {},
+		subject,
+	});
+	const traceScores = [
+		score(
+			"s1",
+			"helpful",
+			false,
+			{ kind: "trace", id: TRACE_ID },
+			"Wrong order number",
+		),
+		score("s2", "accuracy", 0.25, {
+			kind: "observation",
+			id: "g1",
+			traceId: TRACE_ID,
+		}),
+	];
+	const sessionScores = [
+		score("s3", "resolved", "no", { kind: "session", id: "session-1" }),
+	];
+	responses[scoresPath] = (url: URL) => ({
+		data: url.searchParams.get("sessionId")
+			? sessionScores
+			: url.searchParams.get("traceId")
+				? traceScores
+				: [...traceScores, ...sessionScores],
+		meta: { limit: 100 },
+	});
+	const trace = responses[`/api/obs/api/public/v2/traces/${TRACE_ID}`] as {
+		input: unknown;
+		output: unknown;
+	};
+	responses[sessionPath] = {
+		id: "session-1",
+		traceCount: 1,
+		userIds: ["user-a"],
+		firstSeen: base.timestamp,
+		lastSeen: base.endTime,
+		durationMs: 2000,
+		totalTokens: 15,
+		totalCost: 0.0012,
+		errorCount: 0,
+		traces: [{ ...base, input: trace.input, output: trace.output }],
+		tracesTruncated: false,
+		aliases: [],
+	};
+
+	window.location.hash = "#/traces";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	const listRow = [...container.querySelectorAll("tr")].find((tr) =>
+		tr.textContent?.includes("support-chat"),
+	);
+	const reading = (scope: ParentNode, name: string) =>
+		scope.querySelector<HTMLElement>(`[data-score="${name}"]`);
+	expect(listRow && reading(listRow, "helpful")?.textContent).toBe(
+		"helpfulFalse",
+	);
+	expect(listRow && reading(listRow, "accuracy")?.textContent).toBe(
+		"accuracy0.25",
+	);
+
+	const readings = () =>
+		[...container.querySelectorAll("button[data-score]")].map((el) =>
+			el.getAttribute("data-score"),
+		);
+	const openReading = async (name: string, scope: ParentNode = container) => {
+		await act(async () => reading(scope, name)?.click());
+		await settle();
+	};
+	window.location.hash = `#/traces/${TRACE_ID}`;
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(
+		requests.some(
+			(r) =>
+				r.startsWith(`${scoresPath}?`) &&
+				r.includes(`traceId=${TRACE_ID}`) &&
+				r.includes("fields=details%2Csubject"),
+		),
+	).toBe(true);
+	const panelRows = () =>
+		[
+			...container.querySelectorAll('ul[aria-label="Scores"] li[data-score]'),
+		].map((el) => el.getAttribute("data-score"));
+	expect(panelRows()).toEqual(["accuracy", "helpful"]);
+	expect(readings()).toEqual([]);
+	const comment = [...container.querySelectorAll("button")].find(
+		(b) => b.textContent === "Wrong order number",
+	);
+	expect(comment?.getAttribute("aria-expanded")).toBe("false");
+	await act(async () => comment?.click());
+	expect(comment?.getAttribute("aria-expanded")).toBe("true");
+	expect(comment?.parentElement?.textContent).toContain("API");
+	const onObservation = [...container.querySelectorAll("button")].find(
+		(b) => b.textContent === "on llm-call",
+	);
+	await act(async () => onObservation?.click());
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(window.location.hash).toContain("obs=g1");
+	const inspected = [...container.querySelectorAll("li[data-score]")]
+		.filter((el) => !el.closest('ul[aria-label="Scores"]'))
+		.map((el) => el.getAttribute("data-score"));
+	expect(inspected).toEqual(["accuracy"]);
+	expect(container.textContent).toContain("0.25");
+
+	window.location.hash = "#/sessions/session-1";
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(panelRows()).toEqual(["resolved"]);
+	expect(readings()).toEqual(["helpful", "accuracy"]);
+	const turn = container.querySelector("ol li");
+	expect(turn && reading(turn, "helpful")?.textContent).toContain("False");
+	if (turn) await openReading("accuracy", turn);
+	expect(document.body.textContent).toContain("on observation");
+
+	const scoresKey = [
+		...container.querySelectorAll<HTMLButtonElement>(
+			'nav[aria-label="Observability sections"] button',
+		),
+	].find((b) => b.textContent?.includes("Scores"));
+	await act(async () => scoresKey?.click());
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	const scoreRows = [...container.querySelectorAll("[data-score-row]")];
+	expect(scoreRows.map((el) => el.getAttribute("data-score-row"))).toEqual([
+		"helpful",
+		"accuracy",
+		"resolved",
+	]);
+	await act(async () => (scoreRows[1] as HTMLElement).click());
+	await act(async () =>
+		window.dispatchEvent(new HashChangeEvent("hashchange")),
+	);
+	await settle();
+	expect(window.location.hash).toBe(`#/traces/${TRACE_ID}?obs=g1`);
+	await act(async () => root.unmount());
+	delete responses[scoresPath];
+	delete responses[sessionPath];
 });

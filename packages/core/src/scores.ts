@@ -309,6 +309,8 @@ function subjectOf(row: ScoreRow) {
 }
 
 /** A score in the shape of Langfuse's `GET /api/public/v3/scores`. */
+export type Score = ReturnType<typeof toScoreV3>;
+
 function toScoreV3(
 	dialect: Dialect,
 	row: ScoreRow,

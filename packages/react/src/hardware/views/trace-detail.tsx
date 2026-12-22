@@ -1,4 +1,4 @@
-import type { Observation, TraceDetail } from "@barnacle/core/client";
+import type { Observation, Score, TraceDetail } from "@barnacle/core/client";
 import {
 	type CSSProperties,
 	type PointerEvent,
@@ -44,6 +44,13 @@ import {
 	segCount,
 	segDuration,
 } from "../parts.js";
+import {
+	ScoreReadings,
+	ScoreSection,
+	ScoresPanel,
+	observationIdOf,
+	useTraceScores,
+} from "../scores.js";
 
 export const ROOT = "__trace__";
 const TRACK = 30;
@@ -489,7 +496,12 @@ export function Arrangement({
 
 export function ObservationInspector({
 	observation: o,
-}: { observation: Observation }) {
+	scores = [],
+}: {
+	observation: Observation;
+	/** The scores on this observation. */
+	scores?: Score[];
+}) {
 	const params = o.modelParameters
 		? Object.entries(o.modelParameters)
 				.map(
@@ -581,6 +593,7 @@ export function ObservationInspector({
 			<div className="hw-io flex flex-col px-3">
 				<IoView label="Input" value={o.input} />
 				<IoView label="Output" value={o.output} />
+				<ScoreSection scores={scores} />
 				{o.usageDetails || o.costDetails ? (
 					<IoView
 						label="Usage and cost"
@@ -596,10 +609,13 @@ export function ObservationInspector({
 /** The trace's readouts and fields: `open` goes to a view they link to. */
 export function TraceSummary({
 	trace,
+	scores = [],
 	open,
 	compact,
 }: {
 	trace: TraceDetail;
+	/** The trace's scores, shown only when compact. */
+	scores?: Score[];
 	open: (path: string[], params?: Record<string, string>) => void;
 	/** Plain text in place of the readouts, in one dense panel. */
 	compact?: boolean;
@@ -703,8 +719,46 @@ export function TraceSummary({
 						/>
 					</Field>
 				) : null}
+				{compact && scores.length ? (
+					<Field label="Scores">
+						<ScoreReadings scores={scores} />
+					</Field>
+				) : null}
 			</Screen>
 		</>
+	);
+}
+
+/** A button that selects the observation a score is on; null for a trace score. */
+function ScoreSubject({
+	score,
+	trace,
+	onSelect,
+}: {
+	score: Score;
+	trace: TraceDetail;
+	onSelect: (observationId: string) => void;
+}) {
+	const observationId = observationIdOf(score);
+	if (!observationId) return null;
+	const observation = trace.observations.find((o) => o.id === observationId);
+	const id = <span className="font-mono">{shortId(observationId)}</span>;
+	if (!observation)
+		return <span className="text-dim">on observation {id}</span>;
+	const shared =
+		!observation.name ||
+		trace.observations.some(
+			(o) => o.name === observation.name && o.id !== observationId,
+		);
+	return (
+		<button
+			type="button"
+			className="hw-glow-text text-xs"
+			onClick={() => onSelect(observationId)}
+		>
+			on {observation.name ?? "observation"}
+			{shared ? <> {id}</> : null}
+		</button>
 	);
 }
 
@@ -732,6 +786,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 		() => client("/api/public/v2/traces/:id", { params: { id } }),
 		id,
 	);
+	const scores = useTraceScores(id) ?? [];
 	const selected = route.params.get("obs") ?? ROOT;
 	const split = useRef<HTMLDivElement>(null);
 	const panel = useStoredWidth("barnacle-inspector-width", 460);
@@ -779,7 +834,14 @@ export function HwTraceDetailView({ id }: { id: string }) {
 							/>
 						</div>
 					</div>
-					<TraceSummary trace={trace} open={go} />
+					<TraceSummary trace={trace} scores={scores} open={go} />
+					<ScoresPanel
+						scores={scores}
+						subjectOf={(score) => (
+							<ScoreSubject score={score} trace={trace} onSelect={select} />
+						)}
+						className="mt-5"
+					/>
 				</Module>
 				<div
 					ref={split}
@@ -809,7 +871,12 @@ export function HwTraceDetailView({ id }: { id: string }) {
 					/>
 					<Module title="Inspector" className="min-w-0">
 						{observation ? (
-							<ObservationInspector observation={observation} />
+							<ObservationInspector
+								observation={observation}
+								scores={scores.filter(
+									(score) => observationIdOf(score) === observation.id,
+								)}
+							/>
 						) : (
 							<TraceInspector trace={trace} />
 						)}

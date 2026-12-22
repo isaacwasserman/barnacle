@@ -542,7 +542,7 @@ export function LevelLed({ level }: { level: Level }) {
 
 /** Tags as small chips that add a filter on click. */
 /** A stable hue for a tag, so one tag has the same color on every page. */
-function tagHue(tag: string) {
+export function tagHue(tag: string) {
 	let hash = 0;
 	for (const char of tag) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
 	return (hash % 12) * 30;
