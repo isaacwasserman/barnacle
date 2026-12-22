@@ -132,7 +132,10 @@ export const liveSnapshotSchema = z.object({
 	traces: z.array(liveTraceSchema),
 	/** Other rows with new traces, newest first (errors first when asked), at most `maxRowSummaries`. */
 	rows: z.array(rowSummarySchema),
-	/** More traces changed than one response holds; the newest and the errors came first. */
+	/**
+	 * More traces or observations than one response holds; the newest traces
+	 * came first. A delta that would be truncated comes back as a snapshot.
+	 */
 	truncated: z.boolean(),
 	/** Rows with traces in the window that match the filter, on screen or not. */
 	activeRows: z.number(),
@@ -398,23 +401,33 @@ async function readObservations(
 	traceIds: string[],
 	changedAfter: number | null,
 	limits: Pick<LiveSettings, "maxObservations" | "maxObservationsPerTrace">,
-): Promise<Map<string, LiveObservation[]>> {
+): Promise<{ byTrace: Map<string, LiveObservation[]>; truncated: boolean }> {
 	const byTrace = new Map<string, LiveObservation[]>();
-	if (!traceIds.length) return byTrace;
-	let query = db
-		.selectFrom("observations")
-		.select(OBSERVATION_COLUMNS)
-		.where("traceId", "in", traceIds);
-	if (changedAfter !== null)
-		query = query.where("updatedAt", ">", iso(changedAfter));
-	const rows = await query
+	if (!traceIds.length) return { byTrace, truncated: false };
+	// The cap for each trace is in SQL, so one large trace cannot use up the global limit.
+	const rows = await db
+		.selectFrom((eb) => {
+			let numbered = eb
+				.selectFrom("observations")
+				.select(OBSERVATION_COLUMNS)
+				.select(
+					sql<number>`row_number() over (partition by ${sql.ref("traceId")} order by ${sql.ref("startTime")})`.as(
+						"n",
+					),
+				)
+				.where("traceId", "in", traceIds);
+			if (changedAfter !== null)
+				numbered = numbered.where("updatedAt", ">", iso(changedAfter));
+			return numbered.as("o");
+		})
+		.selectAll()
+		.where("n", "<=", limits.maxObservationsPerTrace)
 		.orderBy("traceId")
 		.orderBy("startTime")
-		.limit(limits.maxObservations)
+		.limit(limits.maxObservations + 1)
 		.execute();
-	for (const row of rows) {
+	for (const { n: _, ...row } of rows.slice(0, limits.maxObservations)) {
 		const list = byTrace.get(row.traceId) ?? [];
-		if (list.length >= limits.maxObservationsPerTrace) continue;
 		list.push({
 			...row,
 			parentObservationId: row.parentObservationId ?? null,
@@ -425,7 +438,7 @@ async function readObservations(
 		});
 		byTrace.set(row.traceId, list);
 	}
-	return byTrace;
+	return { byTrace, truncated: rows.length > limits.maxObservations };
 }
 
 const rowKeySql = (groupBy: LiveGroupBy) =>
@@ -637,12 +650,12 @@ class LiveHub {
 		traces: LiveTrace[],
 		expand: Rows["expand"],
 		changedAfter: number | null,
-	): Promise<LiveTrace[]> {
+	): Promise<{ traces: LiveTrace[]; truncated: boolean }> {
 		const open = traces.filter(
 			(t) => expand === "*" || expand.includes(rowKeyOf(f.groupBy, t)),
 		);
-		if (!open.length) return traces;
-		const byTrace = await this.query((db) =>
+		if (!open.length) return { traces, truncated: false };
+		const { byTrace, truncated } = await this.query((db) =>
 			readObservations(
 				db,
 				open.map((t) => t.id),
@@ -650,9 +663,12 @@ class LiveHub {
 				this.settings,
 			),
 		);
-		return traces.map((t) =>
-			byTrace.has(t.id) ? { ...t, observations: byTrace.get(t.id) ?? [] } : t,
-		);
+		return {
+			truncated,
+			traces: traces.map((t) =>
+				byTrace.has(t.id) ? { ...t, observations: byTrace.get(t.id) ?? [] } : t,
+			),
+		};
 	}
 
 	/** The traces of rows `keys` in `bound`, by default the live window. */
@@ -672,10 +688,13 @@ class LiveHub {
 				(eb) => [...where(eb), inKeys(eb, f.groupBy, keys)],
 				this.settings.maxTraces,
 			),
-		).then(async (read) => ({
-			truncated: read.truncated,
-			traces: await this.withObservations(f, read.traces, expand, null),
-		}));
+		).then(async (read) => {
+			const full = await this.withObservations(f, read.traces, expand, null);
+			return {
+				truncated: read.truncated || full.truncated,
+				traces: full.traces,
+			};
+		});
 	}
 
 	/** Shows the pinned rows, then the best `ranked` rows up to `maxRows`; the rest become summaries. */
@@ -761,14 +780,15 @@ class LiveHub {
 					expand,
 					from,
 				);
+				// A trace of an added row carries all its observations, so it wins.
 				const byId = new Map(
-					[...(added?.traces ?? []), ...changed].map((t) => [t.id, t]),
+					[...changed.traces, ...(added?.traces ?? [])].map((t) => [t.id, t]),
 				);
 				return {
 					cursor,
 					keys,
 					traces: [...byId.values()],
-					truncated: read.truncated || !!added?.truncated,
+					truncated: read.truncated || changed.truncated || !!added?.truncated,
 					rows,
 				};
 			},
@@ -833,6 +853,9 @@ class LiveHub {
 			this.settings;
 		const entry = { at: now, from: 0, value, ttl: countIntervalMs };
 		this.counts.set(key, entry);
+		if (this.counts.size > this.settings.maxCachedReads)
+			for (const [k, old] of this.counts)
+				if (now - old.at > old.ttl) this.counts.delete(k);
 		value.then(
 			() => {
 				entry.ttl = Math.min(
@@ -847,13 +870,13 @@ class LiveHub {
 
 	/** A snapshot without `since`, else the changes after `since`. */
 	async read(request: LiveRequest): Promise<LiveSnapshot> {
-		const snapshot = request.since === null;
+		let snapshot = request.since === null;
 		if (!snapshot && this.viewEnded(request.viewStart))
 			throw new APIError("GONE", {
 				message: "The view reached maxViewMs; read a new snapshot",
 			});
 		const { range } = request;
-		const [body, activeRows] = range
+		let [body, activeRows] = range
 			? await this.range(request, range).then(
 					(b) => [b, b.activeRows ?? 0] as const,
 				)
@@ -863,6 +886,11 @@ class LiveHub {
 						: this.delta(request, this.fromOf(request.since)),
 					this.activeRows(request),
 				]);
+		// The next delta would start after the traces a truncated delta left out.
+		if (!snapshot && !range && body.truncated) {
+			snapshot = true;
+			body = await this.snapshot(request);
+		}
 		return {
 			cursor: cursorOf(body.cursor, snapshot ? Date.now() : request.viewStart),
 			serverTime: iso(Date.now()),
@@ -891,10 +919,7 @@ class LiveHub {
 	/** An SSE stream: a snapshot (or a catch-up delta after `since`), then deltas. */
 	stream(request: LiveRequest, signal: AbortSignal | undefined): Response {
 		const key = filterKey(request);
-		const channel =
-			this.channels.get(key) ??
-			new Channel(this, request, () => this.channels.delete(key));
-		this.channels.set(key, channel);
+		let channel: Channel | undefined;
 		const encoder = new TextEncoder();
 		let subscriber: Subscriber | undefined;
 		const body = new ReadableStream<Uint8Array>({
@@ -914,7 +939,7 @@ class LiveHub {
 					ready: () => (controller.desiredSize ?? 1) > 0,
 					write: (text) => controller.enqueue(encoder.encode(text)),
 					close: () => {
-						channel.leave(subscriber as Subscriber);
+						channel?.leave(subscriber as Subscriber);
 						try {
 							controller.close();
 						} catch {}
@@ -947,7 +972,13 @@ class LiveHub {
 				});
 				if (request.since !== null && this.viewEnded(request.viewStart))
 					subscriber.end();
-				else channel.join(subscriber, request.since === null);
+				else {
+					channel =
+						this.channels.get(key) ??
+						new Channel(this, request, () => this.channels.delete(key));
+					this.channels.set(key, channel);
+					channel.join(subscriber, request.since === null);
+				}
 			},
 			cancel: () => subscriber?.close(),
 		});
@@ -1043,10 +1074,13 @@ class Channel {
 					.map(async (subscriber) => {
 						const from = this.hub.fromOf(subscriber.cursor);
 						const event = await this.read(subscriber, false);
+						if (event.snapshot) subscriber.sent.clear();
 						this.send(
 							subscriber,
-							{ ...event, traces: unsent(subscriber, event.traces, from) },
-							false,
+							event.snapshot
+								? event
+								: { ...event, traces: unsent(subscriber, event.traces, from) },
+							event.snapshot,
 						);
 					}),
 			);

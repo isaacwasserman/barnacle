@@ -680,7 +680,7 @@ function Timeline({
 							<span
 								key={t.at}
 								className={cn(
-									"hw-ruler-tick absolute bottom-0 font-mono text-[10px]",
+									"hw-ruler-tick absolute bottom-0 text-[10px] tabular-nums",
 									t.at > 0 && "translate-x-1/2",
 								)}
 								data-edge={t.at === 0 ? "" : undefined}

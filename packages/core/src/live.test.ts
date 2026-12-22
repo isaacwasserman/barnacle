@@ -323,6 +323,42 @@ describe("live delta", () => {
 		expect(start).toBe(firstStart);
 	});
 
+	test("an added row brings all observations of its traces, changed or not", async () => {
+		const svc = liveService();
+		await ingest(svc, [{ n: 1, session: "a" }]);
+		age(svc, 30_000);
+		const now = new Date().toISOString();
+		svc.inner.exec(
+			`update barnacle_observations set updated_at = '${now}' where trace_id = '${traceId(1)}' and parent_observation_id is not null`,
+		);
+		svc.inner.exec(`update barnacle_traces set updated_at = '${now}'`);
+		const since = new Date(Date.now() - 5000).toISOString();
+		const { body } = await live(svc, {
+			since,
+			keys: "x",
+			add: "a",
+			expand: "*",
+		});
+		expect(body.traces[0]?.observations).toHaveLength(2);
+	});
+
+	test("caps observations per trace in the query, so one trace cannot use up the limit", async () => {
+		const svc = liveService({
+			intervalMs: 500,
+			maxObservations: 2,
+			maxObservationsPerTrace: 1,
+		});
+		await ingest(svc, [
+			{ n: 1, session: "a" },
+			{ n: 2, session: "b" },
+			{ n: 3, session: "c" },
+		]);
+		const { body } = await live(svc, { expand: "*" });
+		const counts = body.traces.map((t) => t.observations.length).sort();
+		expect(counts).toEqual([0, 1, 1]);
+		expect(body.truncated).toBe(true);
+	});
+
 	test("rereads a few seconds before the cursor, for late commits", async () => {
 		const svc = liveService();
 		await ingest(svc, [{ n: 1, session: "a" }]);
@@ -341,7 +377,7 @@ describe("live delta", () => {
 		expect((await live(svc, { since })).body.traces).toHaveLength(1);
 	});
 
-	test("puts the changes of the rows on screen first when truncated", async () => {
+	test("a truncated delta comes back as a snapshot; the rows on screen come first", async () => {
 		const svc = liveService();
 		await ingest(svc, [{ n: 1, session: "watched" }]);
 		age(svc, 2000, [1]);
@@ -351,9 +387,8 @@ describe("live delta", () => {
 		);
 		const since = new Date(Date.now() - 60_000).toISOString();
 		const plain = (await live(svc, { since })).body;
-		expect(plain.truncated).toBe(true);
-		expect(plain.traces).toHaveLength(500);
-		expect(plain.traces.some((t) => t.id === traceId(1))).toBe(false);
+		expect(plain.snapshot).toBe(true);
+		expect(plain.truncated).toBe(false);
 		const watched = (await live(svc, { since, keys: "watched" })).body;
 		expect(watched.traces.map((t) => t.id)).toEqual([traceId(1)]);
 		expect(watched.rows).toHaveLength(100);

@@ -41,7 +41,7 @@ export function limitString<T extends string | null | undefined>(
 	if (typeof value !== "string" || value.length * 3 <= limits.maxStringBytes)
 		return value;
 	if (Buffer.byteLength(value) <= limits.maxStringBytes) return value;
-	return `${headOf(value, limits.maxStringBytes - 3)}…` as T;
+	return `${headOf(value, Math.max(0, limits.maxStringBytes - 3))}…` as T;
 }
 
 /**
@@ -129,11 +129,12 @@ function tooLarge(max: number) {
 	);
 }
 
-const INGEST_PATH = "/api/public/otel/v1/traces";
+/** Ingestion endpoints, which check `maxIngestionBytes` themselves. */
+const INGEST_PATHS = ["/api/public/otel/v1/traces", "/api/public/scores"];
 
 /**
- * Wraps a handler with the body limits: a request body (except ingestion,
- * which has `maxIngestionBytes`) of at most `maxRequestBytes`, and a JSON
+ * Wraps a handler with the body limits: a request body (except ingestion and
+ * scores, which have `maxIngestionBytes`) of at most `maxRequestBytes`, and a JSON
  * response of at most `maxResponseBytes`. A larger response becomes a 400
  * that asks for a narrower request.
  */
@@ -143,7 +144,8 @@ export function withBodyLimits(
 ): (request: Request) => Promise<Response> {
 	return async (request) => {
 		let sized = request;
-		if (!new URL(request.url).pathname.endsWith(INGEST_PATH)) {
+		const path = new URL(request.url).pathname;
+		if (!INGEST_PATHS.some((p) => path.endsWith(p))) {
 			try {
 				sized = await readBody(request, limits.maxRequestBytes);
 			} catch (error) {

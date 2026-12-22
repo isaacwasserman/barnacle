@@ -63,6 +63,11 @@ describe("value limits", () => {
 		expect(cut["barnacle.cut"].preview).toBe(`"${"x".repeat(49)}`);
 	});
 
+	test("a limit smaller than the cut marker keeps no head", () => {
+		const tiny = limitsOf({ limits: { maxStringBytes: 2 } });
+		expect(limitString("x".repeat(100), tiny)).toBe("…");
+	});
+
 	test("a long string is cut on a character boundary", () => {
 		const cut = limitString("ééééééééé", limits);
 		expect(Buffer.byteLength(cut)).toBeLessThanOrEqual(10);
@@ -115,6 +120,28 @@ describe("body limits", () => {
 				startMs: 0,
 			}),
 		]);
+	});
+
+	test("scores have the ingestion limit, not maxRequestBytes", async () => {
+		const svc = service({ maxRequestBytes: 100 });
+		const res = await svc.handler.handle(
+			new Request(`http://localhost${MOUNT}/api/public/scores`, {
+				method: "POST",
+				body: JSON.stringify([
+					{
+						traceId: traceId(1),
+						name: "rating",
+						value: 1,
+						comment: "x".repeat(500),
+					},
+				]),
+				headers: {
+					authorization: basicAuth(),
+					"content-type": "application/json",
+				},
+			}),
+		);
+		expect(res.status).toBe(202);
 	});
 
 	test("a large JSON response gets 400", async () => {
