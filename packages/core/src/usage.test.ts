@@ -249,8 +249,8 @@ describe("cost functions", () => {
 			cacheWrites: [
 				{ tokens: 15, ttlSeconds: null },
 				{ tokens: 20, ttlSeconds: 300 },
-				{ tokens: 20, ttlSeconds: 3600 },
 				{ tokens: 30, ttlSeconds: 330 },
+				{ tokens: 20, ttlSeconds: 3600 },
 			],
 			modelParameters: { speed: "fast" },
 			metadata: { region: "us" },

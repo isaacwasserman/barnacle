@@ -52,7 +52,11 @@ export const CACHE_WRITE_KEYS: readonly (readonly string[])[] = [
 	USAGE_TYPES.input_cache_creation_1h,
 ];
 
-const ALIASES = new Set<string>(Object.values(USAGE_TYPES).flat());
+const TYPE_OF_KEY = new Map<string, keyof typeof USAGE_TYPES>(
+	(Object.keys(USAGE_TYPES) as (keyof typeof USAGE_TYPES)[]).flatMap((type) =>
+		USAGE_TYPES[type].map((key) => [key, type] as const),
+	),
+);
 const TOTAL_KEYS = ["total", "total_tokens", "totalTokens"];
 
 function pick(
@@ -72,12 +76,12 @@ function canonical(
 	record: Record<string, number> | undefined,
 ): Record<string, number> {
 	const out: Record<string, number> = {};
-	for (const [type, keys] of Object.entries(USAGE_TYPES)) {
-		const value = pick(record, keys);
-		if (value !== undefined) out[type] = value;
+	for (const key in record) {
+		const type = TYPE_OF_KEY.get(key);
+		const value = type ? pick(record, USAGE_TYPES[type]) : record[key];
+		if (value !== undefined && !TOTAL_KEYS.includes(key))
+			out[type ?? key] = value;
 	}
-	for (const [key, value] of Object.entries(record ?? {}))
-		if (!ALIASES.has(key) && !TOTAL_KEYS.includes(key)) out[key] = value;
 	return out;
 }
 
@@ -91,9 +95,9 @@ type Tokens = {
 export function tokensOf(usage: UsageDetails | null): Tokens {
 	if (!usage) return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 	const byType = canonical(usage);
-	const input = Object.entries(byType)
-		.filter(([type]) => type === "input" || isCacheType(type))
-		.reduce((sum, [, tokens]) => sum + tokens, 0);
+	let input = 0;
+	for (const type in byType)
+		if (type === "input" || isCacheType(type)) input += byType[type] ?? 0;
 	const output = byType.output ?? 0;
 	const total = pick(usage, TOTAL_KEYS) ?? input + output;
 	return {
