@@ -595,7 +595,7 @@ modelPrices: [{
 
 A cache write can have any TTL in seconds, minutes, or hours: an SDK that sends the usage key `input_cache_creation_330s` gets its tokens counted as input and priced the same way. The `cacheWriteTokens` measure counts only the 5-minute, 1-hour, and general types.
 
-Observations stored before this change kept the cache attributes in their metadata. Run `await barnacle.backfillCacheUsage()` once to split and price them. A cost that the SDK sent stays as it is.
+Observations stored before this change kept the cache attributes in their metadata. Run `await barnacle.backfillCacheUsage()` once to split and price them. A cost that the SDK sent stays as it is. Run it before you change `modelPrices` for the models of those observations: Barnacle keeps a stored cost that the current prices do not give.
 
 ## Cost functions
 

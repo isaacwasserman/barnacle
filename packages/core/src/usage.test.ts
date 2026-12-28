@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ModelPrice } from "./types.js";
+import type { ModelPrice, SvcCtx } from "./types.js";
 import {
 	type PricedObservation,
 	type UsageDetails,
@@ -10,7 +10,7 @@ import {
 	unitPriceText,
 } from "./usage.js";
 
-const silent = { error: () => {} };
+const silent: Pick<SvcCtx["logger"], "error"> = { error: () => {} };
 
 const costOf = (
 	model: string,
@@ -285,9 +285,16 @@ describe("cost functions", () => {
 	])("that %s gives no cost and logs an error", (_, cost) => {
 		const errors: string[] = [];
 		expect(
-			costOf("m", null, { input: 1 }, [{ match: "m", cost }], {}, {
-				error: (message: string) => errors.push(message),
-			} as never),
+			costOf(
+				"m",
+				null,
+				{ input: 1 },
+				[{ match: "m", cost }],
+				{},
+				{
+					error: (message) => errors.push(String(message)),
+				},
+			),
 		).toEqual({ details: null, total: null });
 		expect(errors).toEqual(["the cost function for model m failed"]);
 	});

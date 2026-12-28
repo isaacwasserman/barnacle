@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { ObservationInput } from "./otlp.js";
 import type { CostCall, ModelPrice, SvcCtx } from "./types.js";
 
-export type UsageDetails = Record<string, number>;
+export const usageSchema = z.record(z.string(), z.number());
+export type UsageDetails = z.infer<typeof usageSchema>;
 
 /**
  * Usage types that Barnacle prices, and the usage keys that SDKs send for each.
@@ -32,27 +33,24 @@ const USAGE_TYPES = {
 const TTL_WRITE = /^input_cache_creation_(\d+)([smh])$/;
 const TTL_UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600 };
 
-const CACHE_WRITE_TYPES = [
-	"input_cache_creation",
-	"input_cache_creation_5m",
-	"input_cache_creation_1h",
-] as const;
-
 function ttlSecondsOf(type: string): number | null {
 	const [, count, unit = ""] = TTL_WRITE.exec(type) ?? [];
 	const seconds = TTL_UNIT_SECONDS[unit];
 	return seconds ? Number(count) * seconds : null;
 }
 
+const isCacheWrite = (type: string) =>
+	type === "input_cache_creation" || TTL_WRITE.test(type);
 const isCacheType = (type: string) =>
-	type === "input_cache_read" ||
-	type === "input_cache_creation" ||
-	TTL_WRITE.test(type);
+	type === "input_cache_read" || isCacheWrite(type);
 
 /** Usage keys of cache reads and of cache writes, all aliases included. */
 export const CACHE_READ_KEYS: readonly string[] = USAGE_TYPES.input_cache_read;
-export const CACHE_WRITE_KEYS: readonly (readonly string[])[] =
-	CACHE_WRITE_TYPES.map((type) => USAGE_TYPES[type]);
+export const CACHE_WRITE_KEYS: readonly (readonly string[])[] = [
+	USAGE_TYPES.input_cache_creation,
+	USAGE_TYPES.input_cache_creation_5m,
+	USAGE_TYPES.input_cache_creation_1h,
+];
 
 const ALIASES = new Set<string>(Object.values(USAGE_TYPES).flat());
 const TOTAL_KEYS = ["total", "total_tokens", "totalTokens"];
@@ -149,18 +147,13 @@ export function findPrice(
 	);
 }
 
-function fallbackType(type: string): string | undefined {
-	if (TTL_WRITE.test(type)) return "input_cache_creation";
-	return isCacheType(type) ? "input" : undefined;
-}
-
-function rateOf(
+const rateOf = (
 	rates: Record<string, number>,
 	type: string,
-): number | undefined {
-	const fallback = fallbackType(type);
-	return rates[type] ?? (fallback ? rateOf(rates, fallback) : undefined);
-}
+): number | undefined =>
+	rates[type] ??
+	(TTL_WRITE.test(type) ? rates.input_cache_creation : undefined) ??
+	(isCacheType(type) ? rates.input : undefined);
 
 const ratesOf = (price: ModelPrice): Record<string, number> => ({
 	...(price.inputPerToken !== undefined && { input: price.inputPerToken }),
@@ -206,8 +199,6 @@ export function unitPriceText(
 	return count && total !== undefined ? String(round(total / count)) : null;
 }
 
-const costResultSchema = z.record(z.string(), z.number()).nullable();
-
 function toCall(
 	model: string,
 	usageDetails: UsageDetails,
@@ -216,7 +207,7 @@ function toCall(
 	const usage = canonical(usageDetails);
 	const { inputTokens, outputTokens } = tokensOf(usageDetails);
 	const cacheWrites = Object.entries(usage)
-		.filter(([type]) => isCacheType(type) && type !== "input_cache_read")
+		.filter(([type]) => isCacheWrite(type))
 		.map(([type, tokens]) => ({ tokens, ttlSeconds: ttlSecondsOf(type) }));
 	return {
 		model,
@@ -266,9 +257,9 @@ export function costOf(
 	let details: UsageDetails | null;
 	if (price.cost) {
 		try {
-			details = costResultSchema.parse(
-				price.cost(toCall(model, usage, observation)),
-			);
+			details = usageSchema
+				.nullable()
+				.parse(price.cost(toCall(model, usage, observation)));
 		} catch (error) {
 			logger.error(`the cost function for model ${model} failed`, error);
 			return NO_COST;

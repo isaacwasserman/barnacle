@@ -13,7 +13,7 @@ import {
 	readJsonRecord,
 	readStringArray,
 } from "./sql.js";
-import type { BarnacleConfig, Db, ModelPrice } from "./types.js";
+import type { BarnacleConfig, Db } from "./types.js";
 import { type UsageDetails, findPrice, unitPriceText } from "./usage.js";
 import { OBSERVATION_COLUMNS } from "./views.js";
 
