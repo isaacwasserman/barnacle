@@ -365,22 +365,30 @@ test("a signed-out user gets a link to the sign-in route", async () => {
 	signedOut = false;
 });
 
+const livePath = "/api/obs/api/public/v2/live";
+const liveSnapshot = (now: Date, rest: Record<string, unknown>) => ({
+	cursor: `${now.toISOString()}~${now.toISOString()}`,
+	serverTime: now.toISOString(),
+	snapshot: true,
+	settings: {
+		intervalMs: 60_000,
+		windowMs: 15 * 60_000,
+		maxRows: 20,
+		idleMs: 60_000,
+		transport: "poll",
+	},
+	groupBy: "session",
+	keys: ["session-1"],
+	rows: [],
+	truncated: false,
+	activeRows: 1,
+	aliases: [],
+	...rest,
+});
+
 test("the live view shows a row per session with its traces, and pins a row", async () => {
-	const livePath = "/api/obs/api/public/v2/live";
 	const now = new Date();
-	responses[livePath] = {
-		cursor: `${now.toISOString()}~${now.toISOString()}`,
-		serverTime: now.toISOString(),
-		snapshot: true,
-		settings: {
-			intervalMs: 60_000,
-			windowMs: 15 * 60_000,
-			maxRows: 20,
-			idleMs: 60_000,
-			transport: "poll",
-		},
-		groupBy: "session",
-		keys: ["session-1"],
+	responses[livePath] = liveSnapshot(now, {
 		traces: [
 			{
 				id: TRACE_ID,
@@ -404,7 +412,6 @@ test("the live view shows a row per session with its traces, and pins a row", as
 		rows: [
 			{ key: "session-10", lastSeen: now.toISOString(), traces: 4, errors: 1 },
 		],
-		truncated: false,
 		activeRows: 2,
 		aliases: [
 			{
@@ -415,7 +422,7 @@ test("the live view shows a row per session with its traces, and pins a row", as
 				metadata: null,
 			},
 		],
-	};
+	});
 	window.location.hash = "#/timeline";
 	const container = document.createElement("div");
 	document.body.appendChild(container);
@@ -442,6 +449,66 @@ test("the live view shows a row per session with its traces, and pins a row", as
 	await act(async () => pin?.click());
 	expect(pin?.getAttribute("aria-pressed")).toBe("true");
 	await act(async () => root.unmount());
+	delete responses[livePath];
+});
+
+test("the row detail keeps sequential steps in one lane", async () => {
+	const now = new Date();
+	const at = (ms: number) =>
+		new Date(now.getTime() - 10_000 + ms).toISOString();
+	const step = (id: string, from: number, to: number) => ({
+		...observation(id, "root", id, "SPAN"),
+		startTime: at(from),
+		endTime: at(to),
+		updatedAt: at(to),
+	});
+	responses[livePath] = liveSnapshot(now, {
+		traces: [
+			{
+				...base,
+				timestamp: at(0),
+				endTime: at(6000),
+				updatedAt: at(6000),
+				ended: true,
+				observations: [
+					{ ...step("root", 0, 6000), parentObservationId: null },
+					step("step 1", 0, 2000),
+					step("step 2", 2015, 4000),
+					step("step 3", 4012, 6000),
+				],
+			},
+		],
+	});
+	const width = Object.getOwnPropertyDescriptor(
+		HTMLElement.prototype,
+		"clientWidth",
+	);
+	Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+		configurable: true,
+		get: () => 1000,
+	});
+	window.location.hash = "#/timeline";
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	await act(async () =>
+		root.render(<ObservabilityPortal baseUrl="/api/obs" />),
+	);
+	await settle();
+	await act(async () =>
+		container
+			.querySelector<HTMLButtonElement>('[aria-label="Unfold session-1"]')
+			?.click(),
+	);
+	const tops = ["step 1", "step 2", "step 3"].map(
+		(name) =>
+			container.querySelector<HTMLElement>(`[title="${name} · SPAN"]`)?.style
+				.top,
+	);
+	expect(tops[0]).toBeTruthy();
+	expect(new Set(tops).size).toBe(1);
+	await act(async () => root.unmount());
+	if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
 	delete responses[livePath];
 });
 

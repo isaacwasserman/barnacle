@@ -8,7 +8,7 @@ import { formatDateTime } from "../lib/format.js";
 import type { PortalTheme } from "../lib/theme.js";
 import { cn } from "../lib/utils.js";
 import { Screen, tagHue } from "./parts.js";
-import { HardwareRoot } from "./root.js";
+import { HardwareLayer, HardwareRoot } from "./root.js";
 
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 10;
@@ -125,19 +125,21 @@ function ScoreDetail({
 				</button>
 			</Popover.Trigger>
 			<Popover.Portal>
-				<Popover.Content
-					className="hw-popover z-50 w-[min(26rem,calc(100vw-16px))]"
-					align="start"
-					sideOffset={6}
-					collisionPadding={8}
-				>
-					{/* The popover is outside the portal's root, so it needs its own. */}
-					<HardwareRoot theme={theme} className="hw-preview">
-						<Screen bodyClassName="px-3">
-							<ScoreList scores={[score]} subjectOf={subjectOf} />
-						</Screen>
-					</HardwareRoot>
-				</Popover.Content>
+				<HardwareLayer>
+					<Popover.Content
+						className="hw-popover z-50 w-[min(26rem,calc(100vw-16px))]"
+						align="start"
+						sideOffset={6}
+						collisionPadding={8}
+					>
+						{/* The popover is outside the portal's root, so it needs its own. */}
+						<HardwareRoot theme={theme} className="hw-preview">
+							<Screen bodyClassName="px-3">
+								<ScoreList scores={[score]} subjectOf={subjectOf} />
+							</Screen>
+						</HardwareRoot>
+					</Popover.Content>
+				</HardwareLayer>
 			</Popover.Portal>
 		</Popover.Root>
 	);

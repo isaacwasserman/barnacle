@@ -63,7 +63,7 @@ import {
 	SignalState,
 	Strip,
 } from "../parts.js";
-import { HardwareRoot } from "../root.js";
+import { HardwareLayer, HardwareRoot } from "../root.js";
 import {
 	observationIdOf,
 	useSessionScores,
@@ -1222,7 +1222,7 @@ function observationBlock(
 		children: kids.length,
 		lane: 0,
 	};
-	const to = Math.max(at.to, at.from) + gap;
+	const to = Math.max(at.to, at.from + gap);
 	if (!kids.length || !unfolded.has(observation.id))
 		return { from: at.from, to, height: 1, items: [self] };
 	const below = packBlocks(
@@ -1259,7 +1259,7 @@ function traceBlock(
 	const at = spanOf(trace.timestamp, endOf(trace, now), now);
 	return {
 		from: Math.min(at.from, inner.from),
-		to: Math.max(at.to, inner.to) + 2 * gap,
+		to: Math.max(at.to, inner.to) + 4 * gap,
 		// Half a lane under each trace keeps the traces apart.
 		height: Math.max(1, inner.height) + 0.5,
 		items: [{ kind: "band", trace, lane: 0 }, ...inner.items],
@@ -1291,8 +1291,9 @@ function RowDetail({
 	onPreview: OnPreview;
 }) {
 	const { epoch, now, edge, ticks, span, laneWidth } = view;
-	// Clips are at least a few px wide, so blocks keep that much apart.
-	const gap = (span * 6) / Math.max(1, laneWidth);
+	// A clip is at least 3px wide. Blocks that only touch share a lane, so
+	// steps that run one after the other do not look parallel.
+	const gap = (span * 3) / Math.max(1, laneWidth);
 	const layout = packBlocks(
 		traces.map((t) =>
 			traceBlock(t, unfolded, now, gap, { from: edge - span, to: edge }),
@@ -1566,14 +1567,16 @@ function PreviewPopover({
 		return (
 			<Dialog.Root open={!!body} onOpenChange={onOpenChange}>
 				<Dialog.Portal>
-					<Dialog.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
-					<Dialog.Content
-						className="hw-drawer fixed inset-x-0 bottom-0 z-50"
-						aria-describedby={undefined}
-					>
-						<Dialog.Title className="sr-only">Preview</Dialog.Title>
-						{inner}
-					</Dialog.Content>
+					<HardwareLayer>
+						<Dialog.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
+						<Dialog.Content
+							className="hw-drawer fixed inset-x-0 bottom-0 z-50"
+							aria-describedby={undefined}
+						>
+							<Dialog.Title className="sr-only">Preview</Dialog.Title>
+							{inner}
+						</Dialog.Content>
+					</HardwareLayer>
 				</Dialog.Portal>
 			</Dialog.Root>
 		);
@@ -1581,15 +1584,17 @@ function PreviewPopover({
 		<Popover.Root open={!!body} onOpenChange={onOpenChange}>
 			<Popover.Anchor virtualRef={anchor} />
 			<Popover.Portal>
-				<Popover.Content
-					className="hw-popover z-50 w-[min(34rem,calc(100vw-16px))]"
-					side={y > window.innerHeight / 2 ? "top" : "bottom"}
-					align="start"
-					sideOffset={8}
-					collisionPadding={8}
-				>
-					{inner}
-				</Popover.Content>
+				<HardwareLayer>
+					<Popover.Content
+						className="hw-popover z-50 w-[min(34rem,calc(100vw-16px))]"
+						side={y > window.innerHeight / 2 ? "top" : "bottom"}
+						align="start"
+						sideOffset={8}
+						collisionPadding={8}
+					>
+						{inner}
+					</Popover.Content>
+				</HardwareLayer>
 			</Popover.Portal>
 		</Popover.Root>
 	);
@@ -1698,23 +1703,25 @@ function TracePreview({
 	const picked = trace.observations.find((o) => o.id === selected);
 	return (
 		<AliasProvider aliases={trace.aliases}>
-			<TraceSummary trace={trace} scores={scores} open={open} compact />
-			<Arrangement
-				trace={trace}
-				selected={picked ? picked.id : ROOT}
-				onSelect={setSelected}
-				compact
-			/>
-			{picked ? (
-				<ObservationInspector
-					observation={picked}
-					scores={scores.filter(
-						(score) => observationIdOf(score) === picked.id,
-					)}
+			<div className="hw-glass hw-preview-display flex flex-col">
+				<TraceSummary trace={trace} scores={scores} open={open} compact />
+				<Arrangement
+					trace={trace}
+					selected={picked ? picked.id : ROOT}
+					onSelect={setSelected}
+					compact
 				/>
-			) : (
-				<TraceInspector trace={trace} />
-			)}
+				{picked ? (
+					<ObservationInspector
+						observation={picked}
+						scores={scores.filter(
+							(score) => observationIdOf(score) === picked.id,
+						)}
+					/>
+				) : (
+					<TraceInspector trace={trace} />
+				)}
+			</div>
 		</AliasProvider>
 	);
 }
@@ -1751,44 +1758,46 @@ function SessionPreview({
 	const shown = selected ?? session.traces.at(-1)?.id;
 	return (
 		<AliasProvider aliases={session.aliases}>
-			<SessionSummary session={session} scores={scores} open={open} compact />
-			<Screen title="Conversation" bodyClassName="flex flex-col">
-				<ol>
-					{session.traces.map((t, index) => (
-						<li key={t.id} className="hw-glass-line border-b last:border-b-0">
-							<button
-								type="button"
-								aria-expanded={t.id === shown}
-								onClick={() => setSelected(t.id)}
-								className={cn(
-									"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-sm",
-									t.id === shown && "hw-glow-text",
-								)}
-							>
-								<span className="hw-glass-dim w-5 flex-none text-right text-xs">
-									{index + 1}
-								</span>
-								<LevelLed level={t.level} />
-								<span className="min-w-0 flex-1 truncate">
-									{t.name ? <AliasText text={t.name} /> : "Trace"}
-								</span>
-								<span className="hw-glass-dim flex-none text-xs">
-									{formatWhen(t.timestamp)}
-								</span>
-								<span className="flex-none text-xs">
-									{formatDuration(t.latencyMs)}
-								</span>
-							</button>
-							{t.id === shown ? (
-								<div className="hw-io grid grid-cols-1 gap-x-6 px-3 sm:grid-cols-2">
-									<IoView label="Input" value={t.input} />
-									<IoView label="Output" value={t.output} />
-								</div>
-							) : null}
-						</li>
-					))}
-				</ol>
-			</Screen>
+			<div className="hw-glass hw-preview-display flex flex-col">
+				<SessionSummary session={session} scores={scores} open={open} compact />
+				<Screen title="Conversation" bodyClassName="flex flex-col">
+					<ol>
+						{session.traces.map((t, index) => (
+							<li key={t.id} className="hw-glass-line border-b last:border-b-0">
+								<button
+									type="button"
+									aria-expanded={t.id === shown}
+									onClick={() => setSelected(t.id)}
+									className={cn(
+										"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-sm",
+										t.id === shown && "hw-glow-text",
+									)}
+								>
+									<span className="hw-glass-dim w-5 flex-none text-right text-xs">
+										{index + 1}
+									</span>
+									<LevelLed level={t.level} />
+									<span className="min-w-0 flex-1 truncate">
+										{t.name ? <AliasText text={t.name} /> : "Trace"}
+									</span>
+									<span className="hw-glass-dim flex-none text-xs">
+										{formatWhen(t.timestamp)}
+									</span>
+									<span className="flex-none text-xs">
+										{formatDuration(t.latencyMs)}
+									</span>
+								</button>
+								{t.id === shown ? (
+									<div className="hw-io grid grid-cols-1 gap-x-6 px-3 sm:grid-cols-2">
+										<IoView label="Input" value={t.input} />
+										<IoView label="Output" value={t.output} />
+									</div>
+								) : null}
+							</li>
+						))}
+					</ol>
+				</Screen>
+			</div>
 		</AliasProvider>
 	);
 }
