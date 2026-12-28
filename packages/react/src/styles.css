@@ -3,11 +3,13 @@
  * Tailwind. The build scopes every rule to .barnacle-hw (scripts/scope-css.ts).
  */
 @import "tailwindcss/theme" layer(barnacle);
+@import "./ui/reset.css";
 @import "tailwindcss/utilities";
 @import "./theme.css";
 @import "./fonts.css";
-@import "./hardware/hardware.css";
-@import "./hardware/hardware-gl.css";
+@import "./ui/hardware.css";
+@import "./ui/hardware-gl.css";
+@import "./portal/portal.css";
 
 @source "./";
 @source not "./**/*.test.ts";

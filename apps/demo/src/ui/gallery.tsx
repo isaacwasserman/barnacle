@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
-// The gallery is not exported, so the demo imports it from source.
-import { HardwareGallery } from "../../../../packages/react/src/hardware/gallery";
+// The catalog is not exported, so the demo imports it from source.
+import { DesignSystemCatalog } from "../../../../packages/react/src/ui/catalog";
 import "./index.css";
 
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<HardwareGallery />);
+if (root) createRoot(root).render(<DesignSystemCatalog />);

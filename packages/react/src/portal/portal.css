@@ -1,0 +1,479 @@
+/*
+ * The portal's own parts: the trace arrangement, the live timeline, and the
+ * brand screen. They build on the design system in ui/hardware.css.
+ */
+
+/* ---------- Arrangement (trace timeline) ---------- */
+
+.hw-ruler {
+	border-bottom: 1px solid var(--hw-glass-line);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--hw-glass-ink) 7%, transparent),
+		transparent
+	);
+}
+.hw-ruler-tick {
+	color: var(--hw-glass-dim);
+	padding-bottom: 3px;
+}
+.hw-ruler-tick::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	height: 3px;
+	border-left: 1px solid var(--hw-glass-dim);
+}
+.hw-ruler-tick:first-child::after {
+	left: 0;
+}
+.hw-live .hw-ruler-tick::after {
+	left: 50%;
+}
+.hw-live .hw-ruler-tick[data-edge]::after {
+	left: auto;
+	right: 0;
+}
+/* Each observation type has a channel color, used by its track and clip. */
+:is(.hw-track, .hw-clip) {
+	--clip: var(--hw-glow);
+}
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="master"] {
+	--clip: var(--hw-glass-dim);
+}
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="gen"] {
+	--clip: var(--hw-volume);
+}
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="tool"] {
+	--clip: var(--hw-led-green);
+}
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="agent"] {
+	--clip: var(--hw-led-amber);
+}
+:is(.hw-track, .hw-clip, .hw-type-icon)[data-kind="span"] {
+	--clip: color-mix(in srgb, var(--hw-glass-ink) 55%, var(--hw-glass));
+}
+:is(.hw-track, .hw-clip)[data-level="WARNING"] {
+	--clip: var(--hw-warning);
+}
+:is(.hw-track, .hw-clip)[data-level="ERROR"] {
+	--clip: var(--hw-error);
+}
+
+.hw-track {
+	border-bottom: 1px solid var(--hw-glass-line);
+	max-height: 31px;
+	overflow: hidden;
+	/* Opening: a fast pull that slows to a stop. */
+	transition: max-height 190ms cubic-bezier(0.15, 0.85, 0.3, 1), opacity 110ms
+		ease-out, background-color 200ms ease-out;
+}
+.hw-track[data-folded] {
+	max-height: 0;
+	opacity: 0;
+	border-bottom-width: 0;
+	/* Closing: a push that speeds up until the drawer hits its stop. */
+	transition: max-height 130ms cubic-bezier(0.7, 0, 0.95, 0.4), opacity 90ms
+		ease-in 40ms, border-bottom-width 0s 130ms;
+}
+/*
+ * A moving part forms its own layer. Keep that layer over the WebGL canvas, or
+ * the canvas covers the key legends inside it.
+ */
+.hw-track[data-opening] > *,
+[data-slam] {
+	position: relative;
+	z-index: 2;
+}
+/* Follow-through: the rows of an opened drawer slide out after it, in turn. */
+.hw-track[data-opening="a"] > * {
+	animation: hw-pull-a 280ms cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+	animation-delay: calc(var(--order, 0) * 16ms);
+}
+.hw-track[data-opening="b"] > * {
+	animation: hw-pull-b 280ms cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+	animation-delay: calc(var(--order, 0) * 16ms);
+}
+@keyframes hw-pull-a {
+	from {
+		transform: translateY(-10px);
+	}
+}
+@keyframes hw-pull-b {
+	from {
+		transform: translateY(-10px);
+	}
+}
+/* The slam: the closed drawer hits its stop and the whole rack jolts, then settles. */
+[data-slam="a"] {
+	animation: hw-slam-a 220ms linear 120ms;
+}
+[data-slam="b"] {
+	animation: hw-slam-b 220ms linear 120ms;
+}
+@keyframes hw-slam-a {
+	0% {
+		transform: translateY(0);
+	}
+	18% {
+		transform: translateY(1px);
+	}
+	42% {
+		transform: translateY(-0.5px);
+	}
+	100% {
+		transform: translateY(0);
+	}
+}
+@keyframes hw-slam-b {
+	0% {
+		transform: translateY(0);
+	}
+	18% {
+		transform: translateY(1px);
+	}
+	42% {
+		transform: translateY(-0.5px);
+	}
+	100% {
+		transform: translateY(0);
+	}
+}
+.hw-track[data-impact="a"] {
+	animation: hw-impact-a 360ms ease-out 110ms;
+}
+.hw-track[data-impact="b"] {
+	animation: hw-impact-b 360ms ease-out 110ms;
+}
+@keyframes hw-impact-a {
+	from {
+		background-color: color-mix(in srgb, var(--hw-glass-ink) 18%, transparent);
+	}
+}
+@keyframes hw-impact-b {
+	from {
+		background-color: color-mix(in srgb, var(--hw-glass-ink) 18%, transparent);
+	}
+}
+.hw-track[data-level="ERROR"] .hw-track-name {
+	color: var(--hw-error);
+}
+.hw-track[data-level="WARNING"] .hw-track-name {
+	color: var(--hw-warning);
+}
+/* Generation clips show their streamed tokens as a waveform. */
+.hw-clip-wave {
+	background: var(--clip-ink);
+	opacity: 0.35;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20' viewBox='0 0 48 20'%3E%3Cpath d='M0 10h1v-3h2v7h2v-10h2v13h2v-8h2v5h2v-11h2v15h2v-9h2v4h2v-6h2v8h2v-12h2v14h2v-7h2v3h2v-9h2v11h2v-5h2v6h2v-13h2v16h2v-8h2v4h2v-4h1z' fill='black'/%3E%3C/svg%3E")
+		repeat-x left center / 48px 100%;
+}
+.hw-clip-note {
+	pointer-events: none;
+	white-space: nowrap;
+	text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
+}
+.hw-track[data-odd] {
+	background: color-mix(in srgb, var(--hw-glass-ink) 2.5%, transparent);
+}
+.hw-track:hover {
+	background: color-mix(in srgb, var(--hw-glass-ink) 5%, transparent);
+}
+.hw-track[data-selected] {
+	background: color-mix(in srgb, var(--hw-glass-ink) 8%, transparent);
+}
+.hw-track-head {
+	border-right: 1px solid var(--hw-glass-line);
+	background: repeating-linear-gradient(
+			90deg,
+			transparent 0 5px,
+			var(--hw-glass-line) 5px 6px,
+			transparent 6px 12px
+		)
+		8px 0 / calc(var(--depth, 0) * 12px) 100% no-repeat;
+}
+.hw-grid-line {
+	border-left: 1px solid color-mix(in srgb, var(--hw-glass-ink) 6%, transparent);
+}
+/* A clip: a backlit acrylic pad. The color shows on its edge and in its glow. */
+.hw-clip {
+	--clip-ink: color-mix(in srgb, var(--clip) 18%, black);
+	--clip-edge: color-mix(in srgb, var(--clip) 70%, black);
+	border-radius: 4px;
+	color: var(--clip-ink);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--clip) 62%, white) 0%,
+		var(--clip) 40%,
+		color-mix(in srgb, var(--clip) 82%, black) 100%
+	);
+	box-shadow: inset 0 0 0 1px var(--clip-edge), inset 0 1px 0
+		rgb(255 255 255 / 0.55), 0 1px 2px rgb(0 0 0 / 0.4), 0 0 12px
+		color-mix(in srgb, var(--clip) 45%, transparent);
+	transform-origin: left;
+	animation: hw-grow 420ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+	transition: box-shadow 200ms ease-out, filter 200ms ease-out, transform 220ms
+		cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+@keyframes hw-grow {
+	from {
+		transform: scaleX(0);
+		opacity: 0;
+	}
+}
+.hw-clip:hover {
+	filter: brightness(1.08);
+	box-shadow: inset 0 0 0 1px var(--clip-edge), inset 0 1px 0
+		rgb(255 255 255 / 0.6), 0 1px 2px rgb(0 0 0 / 0.4), 0 0 18px
+		color-mix(in srgb, var(--clip) 65%, transparent);
+}
+.hw-clip:active {
+	transform: translateY(1px);
+}
+.hw-clip[data-selected] {
+	filter: brightness(1.12);
+	box-shadow: inset 0 0 0 1px var(--clip-edge), inset 0 1px 0
+		rgb(255 255 255 / 0.7), 0 0 0 2px color-mix(in srgb, var(--clip) 45%, white),
+		0 0 22px color-mix(in srgb, var(--clip) 75%, transparent);
+}
+/* Time to first token: the clip before its first token, hatched. */
+.hw-clip-wait {
+	background: repeating-linear-gradient(
+		-45deg,
+		rgb(0 0 0 / 0.28) 0 3px,
+		transparent 3px 6px
+	);
+}
+.hw-marker {
+	width: 10px;
+	height: 10px;
+	margin: -5px 0 0 -5px;
+	transform: rotate(45deg);
+	background: var(--hw-led-amber);
+	box-shadow: 0 0 6px var(--hw-led-amber);
+}
+.hw-marker[data-level="ERROR"] {
+	background: var(--hw-error);
+	box-shadow: 0 0 6px var(--hw-error);
+}
+.hw-playhead {
+	width: 0;
+	border-left: 1px solid var(--hw-error);
+	box-shadow: 0 0 6px var(--hw-error);
+}
+.hw-playhead::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: -6px;
+	border: 6px solid transparent;
+	border-top: 8px solid var(--hw-error);
+	border-bottom: 0;
+}
+
+/* ---------- Live timeline ---------- */
+
+/*
+ * Clips scroll without a render. Each clip has its start (--t0) and, when it
+ * ended, its end (--t1), in ms. A lane is --span ms wide. Clips sit on a reel
+ * whose right edge is --base; an animation moves the reel while the timeline
+ * follows now. A clip that is still open reaches to --reach. Labels read the
+ * true right edge (--edge) and the time now (--clock).
+ */
+.hw-live {
+	--hw-live-head: 132px;
+	/* A horizontal drag pans and two fingers zoom the timeline, not the page. */
+	touch-action: pan-y;
+	overscroll-behavior-x: contain;
+	cursor: grab;
+	user-select: none;
+}
+.hw-live:active {
+	cursor: grabbing;
+}
+@media (min-width: 640px) {
+	.hw-live {
+		--hw-live-head: 240px;
+	}
+}
+.hw-live-reel {
+	will-change: transform;
+}
+.hw-live-clip,
+.hw-live-band {
+	left: calc(100% + (var(--t0) - var(--base)) / var(--span) * 100%);
+	width: max(
+		3px,
+		calc((var(--t1, var(--reach)) - var(--t0)) / var(--span) * 100%)
+	);
+}
+/*
+ * A clip label starts at the visible part of its clip: the lane is a size
+ * container, so --x0 and --x1 are the clip's ends in px from the lane's left.
+ */
+.hw-live-lane {
+	container-type: inline-size;
+}
+.hw-live-label {
+	--x0: calc(100cqw + (var(--t0) - var(--edge)) / var(--span) * 100cqw);
+	--x1: calc(
+		100cqw +
+		(var(--t1, var(--clock)) - var(--edge)) /
+		var(--span) *
+		100cqw
+	);
+	text-align: left;
+	/* At most the clip width (padding % is of the clip), so a clip off screen shows no text. */
+	padding-left: min(100%, max(4px, calc(4px - var(--x0))));
+	padding-right: max(4px, calc(var(--x1) - 100cqw + 4px));
+}
+.hw-live-clip {
+	animation-duration: 260ms;
+	transition: filter 200ms ease-out, box-shadow 200ms ease-out;
+}
+.hw-live-clip:not([data-kind])[data-level="ERROR"] {
+	box-shadow: inset 0 0 0 2px var(--hw-error), inset 0 1px 0
+		rgb(255 255 255 / 0.5), 0 0 10px
+		color-mix(in srgb, var(--hw-error) 70%, transparent);
+}
+/* A running span has a lit leading edge. */
+.hw-live-clip[data-running]::after {
+	content: "";
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: 2px;
+	background: color-mix(in srgb, var(--clip) 40%, white);
+	box-shadow: 0 0 6px var(--clip);
+	animation: hw-live-edge 900ms ease-in-out infinite alternate;
+}
+@keyframes hw-live-edge {
+	to {
+		opacity: 0.35;
+	}
+}
+.hw-live-band {
+	border-radius: 2px;
+	background: var(--clip);
+	box-shadow: 0 0 6px color-mix(in srgb, var(--clip) 60%, transparent);
+}
+.hw-type-icon {
+	color: var(--clip);
+	filter: drop-shadow(0 0 3px color-mix(in srgb, var(--clip) 60%, transparent));
+}
+.hw-live-swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: var(--clip);
+	box-shadow: 0 0 5px color-mix(in srgb, var(--clip) 70%, transparent);
+}
+.hw-live-row {
+	border-bottom: 1px solid var(--hw-glass-line);
+	transition: background-color 200ms ease-out;
+}
+.hw-live-row:hover {
+	background: color-mix(in srgb, var(--hw-glass-ink) 4%, transparent);
+}
+.hw-live-track {
+	border-top: 1px dashed var(--hw-glass-line);
+	background: color-mix(in srgb, var(--hw-glass) 70%, black);
+}
+/* The cue marks the time the user went to. */
+.hw-live-cue {
+	width: 0;
+	border-left: 1px dashed var(--hw-led-amber);
+	box-shadow: 0 0 6px color-mix(in srgb, var(--hw-led-amber) 60%, transparent);
+	pointer-events: none;
+	z-index: 1;
+}
+/* The playhead sits at now, on the right edge of the lanes. */
+.hw-live-now {
+	width: 0;
+	border-left: 1px solid var(--hw-glow);
+	box-shadow: 0 0 8px var(--hw-glow);
+	pointer-events: none;
+}
+.hw-pin-key {
+	font-size: 8px;
+	font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+	.hw-live-clip[data-running]::after {
+		animation: none;
+	}
+}
+
+/* The brand panel's CRT: a tube in a bezel, with glare on the glass. */
+.hw-crt {
+	display: block;
+	touch-action: pan-y;
+	user-select: none;
+	padding: 4px;
+	border: 0;
+	border-radius: 10px;
+	background: linear-gradient(180deg, #2b2d31, #131416);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 -2px 4px
+		rgb(0 0 0 / 0.6), 1.5px 2px 6px rgb(0 0 0 / 0.5);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+.hw-crt:active {
+	transform: translateY(1px);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 3px
+		rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.5);
+}
+.hw-crt:focus-visible {
+	outline: 2px solid var(--hw-glow);
+	outline-offset: 2px;
+}
+.hw-crt-glass {
+	position: relative;
+	padding: 4px 26px 4px 14px;
+	border-radius: 7px;
+	overflow: hidden;
+	background: #05090d;
+}
+.hw-crt-screen {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.hw-crt-mascot {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 56px;
+}
+.hw-crt .hw-brand {
+	position: relative;
+	font-family: "Sixtyfour", ui-monospace, monospace;
+	font-style: normal;
+	font-weight: 400;
+	letter-spacing: 0;
+	line-height: 1;
+	color: #e9f3ef;
+	text-shadow: 0 0 10px rgb(180 255 230 / 0.35);
+}
+/* When the WebGL screen draws them, the DOM logo and text stay for layout and screen readers only. */
+.hw-crt[data-live] :is(.hw-crt-mascot, .hw-brand) {
+	opacity: 0;
+}
+.hw-crt-glass::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 7px;
+	pointer-events: none;
+	background: radial-gradient(
+		90% 120% at 20% 0%,
+		rgb(255 255 255 / 0.1),
+		transparent 50%
+	);
+	box-shadow: inset 0 0 0 1px #000, inset 0 0 14px rgb(0 0 0 / 0.9);
+}

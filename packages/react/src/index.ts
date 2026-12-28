@@ -1,4 +1,4 @@
 export {
 	ObservabilityPortal,
 	type ObservabilityPortalProps,
-} from "./hardware/portal.js";
+} from "./portal/portal.js";

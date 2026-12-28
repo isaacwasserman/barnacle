@@ -29,6 +29,23 @@ const RULES: [string, RegExp][] = [
 	["all-caps label", /\buppercase\b/],
 	["letter spacing", /\btracking-/],
 	["icon library", /from "lucide-react"/],
+	[
+		"text size outside the type scale (text-title, body, data, meta, tick)",
+		/(^|[\s"'`:])text-(xs|sm|base|lg|[2-9]?xl|\[[^\]]+\])(?=[\s"'`]|$)/,
+	],
+];
+
+/**
+ * Classes that belong to a component in src/ui. Outside src/ui, use the
+ * component, so each part has one implementation.
+ */
+const UI_ONLY: [string, RegExp][] = [
+	[
+		"skin class of a ui component",
+		/\bhw-(button|silk|chip|lcd|led|strip|nameplate|popover|drawer|col-resize|panel-resize|input|segment|icon-key|fold-key|ghost|counter-group|transport|select-overlay|knob|fader|toggle|vu)\b/,
+	],
+	["Radix primitive", /from "@radix-ui\//],
+	["color utility on silkscreen print", /hw-silk[^"]*\btext-(dim|ink|glow)\b/],
 ];
 
 test("components use Barnacle tokens and hardware classes only", () => {
@@ -48,15 +65,41 @@ test("components use Barnacle tokens and hardware classes only", () => {
 	expect(found).toEqual([]);
 });
 
-test("the hardware skin sets every --bn-* token that theme.css maps", () => {
+test("views build on src/ui components, not on their skin classes", () => {
+	const ui = join(import.meta.dir, "ui");
+	const found: string[] = [];
+	for (const file of walk(import.meta.dir)) {
+		if (file.startsWith(ui)) continue;
+		readFileSync(file, "utf8")
+			.split("\n")
+			.forEach((line, index) => {
+				for (const [rule, pattern] of UI_ONLY) {
+					if (pattern.test(line))
+						found.push(
+							`${rule}: ${file.slice(import.meta.dir.length + 1)}:${index + 1}`,
+						);
+				}
+			});
+	}
+	expect(found).toEqual([]);
+});
+
+test("the skin sets every --hw-* token that theme.css maps", () => {
 	const theme = readFileSync(join(import.meta.dir, "theme.css"), "utf8");
-	const skin = readFileSync(
-		join(import.meta.dir, "hardware/hardware.css"),
-		"utf8",
-	);
+	const skin = readFileSync(join(import.meta.dir, "ui/hardware.css"), "utf8");
 	const tokens = [
-		...new Set([...theme.matchAll(/var\(--bn-([a-z-]+)\)/g)].map((m) => m[1])),
+		...new Set([...theme.matchAll(/var\(--hw-([a-z-]+)\)/g)].map((m) => m[1])),
 	];
-	const missing = tokens.filter((t) => !skin.includes(`--bn-${t}:`));
+	const missing = tokens.filter((t) => !skin.includes(`--hw-${t}:`));
+	expect(missing).toEqual([]);
+});
+
+test("each src/ui component marks its root with data-slot", () => {
+	const ui = join(import.meta.dir, "ui");
+	const missing = readdirSync(ui)
+		.filter((name) => /\.tsx$/.test(name) && !/(test|catalog)\.tsx$/.test(name))
+		.filter(
+			(name) => !readFileSync(join(ui, name), "utf8").includes("data-slot"),
+		);
 	expect(missing).toEqual([]);
 });

@@ -114,7 +114,7 @@ export function AliasLink({ alias }: { alias: Alias }) {
 				>
 					<span
 						role="tooltip"
-						className="hw-glass block max-w-80 px-3 py-2 text-xs"
+						className="hw-glass block max-w-80 px-3 py-2 text-meta"
 					>
 						<span className="mb-1 block font-medium">{alias.alias}</span>
 						{entries.map(([key, value]) => (
