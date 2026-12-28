@@ -29,6 +29,10 @@ const RULES: [string, RegExp][] = [
 	["all-caps label", /\buppercase\b/],
 	["letter spacing", /\btracking-/],
 	["icon library", /from "lucide-react"/],
+	[
+		"text size outside the type scale (text-title, body, data, meta, tick)",
+		/(^|[\s"'`:])text-(xs|sm|base|lg|[2-9]?xl|\[[^\]]+\])(?=[\s"'`]|$)/,
+	],
 ];
 
 /**

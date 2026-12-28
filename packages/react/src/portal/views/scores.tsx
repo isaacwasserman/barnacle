@@ -2,6 +2,7 @@ import type { Score } from "@barnacle/core/client";
 import { useAsync, useClient } from "../../lib/api.js";
 import { shortId } from "../../lib/format.js";
 import { useNav } from "../../lib/portal-state.js";
+import { Button } from "../../ui/button.js";
 import { SearchField } from "../../ui/search-field.js";
 import { RangeKnob } from "../range-knob.js";
 import { ScoreValue } from "../scores.js";
@@ -60,9 +61,8 @@ export function HwScoresView() {
 			cell: (score) => (
 				<MainCell
 					name={
-						<button
-							type="button"
-							className="block max-w-full truncate text-left hover:underline"
+						<Button
+							variant="inline"
 							title={`Show only ${score.name}`}
 							onClick={(e) => {
 								e.stopPropagation();
@@ -70,7 +70,7 @@ export function HwScoresView() {
 							}}
 						>
 							{score.name}
-						</button>
+						</Button>
 					}
 					detail={score.comment || null}
 					detailTitle={score.comment ?? undefined}
@@ -88,7 +88,7 @@ export function HwScoresView() {
 			label: "On",
 			width: 208,
 			wide: true,
-			className: () => "text-dim truncate font-mono text-xs",
+			className: () => "text-dim truncate font-mono text-meta",
 			cell: subjectLabel,
 		},
 		timeColumn({ key: "time", label: "Time" }, (score) => score.timestamp),

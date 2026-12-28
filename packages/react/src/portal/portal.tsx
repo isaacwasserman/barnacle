@@ -175,7 +175,7 @@ export function ObservabilityPortal({
 							) : null}
 						</RackRow>
 						{status === 401 || status === 403 ? (
-							<Module inset>
+							<Module>
 								<SignalState
 									state="error"
 									title={status === 401 ? "Sign in" : "No access"}
@@ -192,7 +192,7 @@ export function ObservabilityPortal({
 								</SignalState>
 							</Module>
 						) : environments.error ? (
-							<Module inset>
+							<Module>
 								<SignalState
 									state="error"
 									title="No signal"

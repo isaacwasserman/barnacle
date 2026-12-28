@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { usePortalTheme } from "../lib/theme.js";
 import { Button } from "./button.js";
 import { ChipList } from "./chip.js";
@@ -33,6 +33,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	TableScreen,
 } from "./table.js";
 import { CursorTransport, Transport } from "./transport.js";
 import { VuMeter } from "./vu-meter.js";
@@ -66,9 +67,17 @@ const COLORS = [
 	["error", "text-error"],
 ] as const;
 
+const TYPE_SCALE = [
+	["title", "text-title", "Page and item titles"],
+	["body", "text-body", "Text, names, table cells"],
+	["data", "text-data", "Messages, code, JSON"],
+	["meta", "text-meta", "Times, ids, side notes"],
+	["tick", "text-tick", "Ruler ticks"],
+] as const;
+
 /** The name of a component, as it is written in code. */
 function Name({ children }: { children: ReactNode }) {
-	return <code className="font-mono text-dim text-xs">{children}</code>;
+	return <code className="font-mono text-dim text-meta">{children}</code>;
 }
 
 /** One example: the part, with its component name under it. */
@@ -121,14 +130,14 @@ export function DesignSystemCatalog() {
 						/>
 					}
 				>
-					<p className="max-w-3xl text-dim text-sm">
+					<p className="max-w-3xl text-dim text-body">
 						The parts in <Name>src/ui</Name>. Views build pages from these parts
 						only. Each part takes its colors from the <Name>--hw-*</Name> tokens
 						in <Name>ui/hardware.css</Name>.
 					</p>
 				</Module>
 
-				<Module title="Tokens" inset>
+				<Module title="Tokens">
 					<Row>
 						<Example name="Screen + text-{token}">
 							<Screen bodyClassName="flex flex-wrap gap-x-5 gap-y-2 px-3 py-2">
@@ -149,10 +158,20 @@ export function DesignSystemCatalog() {
 								</Screen>
 							</div>
 						</Example>
+						<Example name="text-{size}">
+							<Screen bodyClassName="grid grid-cols-[auto_auto] items-baseline gap-x-5 gap-y-1 px-3 py-2">
+								{TYPE_SCALE.map(([name, utility, use]) => (
+									<Fragment key={name}>
+										<span className={utility}>{name}</span>
+										<span className="text-dim text-meta">{use}</span>
+									</Fragment>
+								))}
+							</Screen>
+						</Example>
 					</Row>
 				</Module>
 
-				<Module title="Keys" inset>
+				<Module title="Keys">
 					<Row>
 						<Example name="Button">
 							<Button>Enter</Button>
@@ -232,6 +251,9 @@ export function DesignSystemCatalog() {
 						<Example name='Button variant="link"'>
 							<Button variant="link">session-7f21</Button>
 						</Example>
+						<Example name='Button variant="inline"'>
+							<Button variant="inline">ada@example.com</Button>
+						</Example>
 						<Example name="Disclosure">
 							<Disclosure open={open} onClick={() => setOpen(!open)}>
 								Input
@@ -243,7 +265,7 @@ export function DesignSystemCatalog() {
 					</Screen>
 				</Module>
 
-				<Module title="Controls" inset>
+				<Module title="Controls">
 					<Row>
 						<Example name="SearchField">
 							<div className="w-[28rem] max-w-full">
@@ -411,14 +433,10 @@ export function DesignSystemCatalog() {
 					</Module>
 				</RackRow>
 
-				<Module title="Data" inset>
+				<Module title="Data">
 					<div className="grid gap-5 lg:grid-cols-2">
-						<Example name="Screen + Table + TableRow onOpen">
-							<Screen
-								title="Traces"
-								meta={<Counter value={3} caption="Rows" />}
-								className="w-full"
-							>
+						<Example name="TableScreen + TableRow onOpen">
+							<TableScreen className="w-full">
 								<Table>
 									<TableHeader>
 										<TableRow>
@@ -439,10 +457,12 @@ export function DesignSystemCatalog() {
 										))}
 									</TableBody>
 								</Table>
-							</Screen>
+							</TableScreen>
 						</Example>
-						<Example name="Screen + Field">
+						<Example name="Screen title meta + Field">
 							<Screen
+								title="Session"
+								meta={<Counter value={3} caption="Traces" />}
 								bodyClassName="grid grid-cols-2 gap-x-6 gap-y-3 p-3"
 								className="w-full"
 							>
@@ -470,7 +490,7 @@ export function DesignSystemCatalog() {
 						<Example name='Resizer variant="column"'>
 							<Screen className="relative w-full" bodyClassName="flex h-16">
 								<div
-									className="flex items-center border-line border-r px-3 text-dim text-sm"
+									className="flex items-center border-line border-r px-3 text-dim text-body"
 									style={{ width: column.width }}
 								>
 									Drag the edge
@@ -490,7 +510,7 @@ export function DesignSystemCatalog() {
 					</div>
 				</Module>
 
-				<Module title="States and overlays" inset>
+				<Module title="States and overlays">
 					<div className="grid gap-5 lg:grid-cols-3">
 						<Example name="SignalState">
 							<SignalState state="empty" title="No match">

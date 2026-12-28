@@ -37,24 +37,7 @@ export function Spectrum({ days: data }: { days: Day[] }) {
 	const maxCost = Math.max(0, ...days.map((d) => d.cost));
 	const shown = days[hover ?? days.length - 1];
 	return (
-		<Screen
-			title="Daily traces · cost"
-			meta={
-				shown ? (
-					<span className="flex gap-4 font-mono text-xs">
-						<span>{shown.label}</span>
-						<span className="text-volume">
-							{formatNumber(shown.traces)} traces
-						</span>
-						<span className="text-error">
-							{formatNumber(shown.errors)} errors
-						</span>
-						<span className="text-cost">{formatCost(shown.cost)}</span>
-					</span>
-				) : null
-			}
-			bodyClassName="flex flex-col gap-2 p-3"
-		>
+		<Screen bodyClassName="flex flex-col gap-2 p-3">
 			<div
 				className="hw-spectrum flex h-36 items-end gap-[3px]"
 				onPointerLeave={() => setHover(null)}
@@ -97,9 +80,21 @@ export function Spectrum({ days: data }: { days: Day[] }) {
 					</div>
 				))}
 			</div>
-			<div className="text-dim flex justify-between font-mono text-[11px]">
-				<span>{days[0]?.label}</span>
-				<span>{days.at(-1)?.label}</span>
+			<div className="flex items-baseline justify-between gap-4 font-mono">
+				<span className="text-dim text-tick">{days[0]?.label}</span>
+				{shown ? (
+					<span className="flex gap-4 text-meta">
+						<span>{shown.label}</span>
+						<span className="text-volume">
+							{formatNumber(shown.traces)} traces
+						</span>
+						<span className="text-error">
+							{formatNumber(shown.errors)} errors
+						</span>
+						<span className="text-cost">{formatCost(shown.cost)}</span>
+					</span>
+				) : null}
+				<span className="text-dim text-tick">{days.at(-1)?.label}</span>
 			</div>
 		</Screen>
 	);

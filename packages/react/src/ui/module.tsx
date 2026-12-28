@@ -61,7 +61,6 @@ export function Module({
 	title,
 	meta,
 	ears,
-	inset,
 	children,
 	className,
 	bodyClassName,
@@ -70,17 +69,12 @@ export function Module({
 	/** Right side of the title row, e.g. status LEDs. */
 	meta?: ReactNode;
 	ears?: boolean;
-	/** Without ears, line the faceplate up with the eared modules around it. */
-	inset?: boolean;
 	children: ReactNode;
 	className?: string;
 	bodyClassName?: string;
 }) {
 	return (
-		<section
-			data-slot="module"
-			className={cn("flex min-w-0", inset && !ears && "sm:mx-7.5", className)}
-		>
+		<section data-slot="module" className={cn("flex min-w-0", className)}>
 			{ears ? <Ear side="left" /> : null}
 			<div className="hw-face flex min-w-0 flex-1 flex-col">
 				<span className={cn("contents", ears && "sm:hidden")}>

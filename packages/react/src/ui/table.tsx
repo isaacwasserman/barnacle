@@ -1,4 +1,4 @@
-import type { ComponentProps, KeyboardEvent } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
 import { cn } from "../lib/utils.js";
 
 /** Props that make an element open something by click, Enter, or Space. */
@@ -15,12 +15,32 @@ export function rowAction(open: () => void) {
 	};
 }
 
-/** A table on a glass display. Put it in a `Screen`. */
+/**
+ * A glass display for a table with a header: the column labels are printed on
+ * the panel, and the glass starts under them.
+ */
+export function TableScreen({
+	children,
+	className,
+	bodyClassName,
+}: {
+	children: ReactNode;
+	className?: string;
+	bodyClassName?: string;
+}) {
+	return (
+		<div data-slot="table-screen" className={cn("hw-table-screen", className)}>
+			<div className={cn("overflow-x-auto", bodyClassName)}>{children}</div>
+		</div>
+	);
+}
+
+/** A table, in a `TableScreen`, or in a `Screen` when it has no header. */
 export function Table({ className, ...props }: ComponentProps<"table">) {
 	return (
 		<table
 			data-slot="table"
-			className={cn("w-full text-sm", className)}
+			className={cn("w-full text-body", className)}
 			{...props}
 		/>
 	);
@@ -56,12 +76,12 @@ export function TableRow({
 	);
 }
 
-/** A column label, printed small on the glass. */
+/** A column label, printed small on the panel above the glass. */
 export function TableHead({ className, ...props }: ComponentProps<"th">) {
 	return (
 		<th
 			data-slot="table-head"
-			className={cn("hw-th px-3 py-1.5", className)}
+			className={cn("hw-th px-3 py-1.5 text-left", className)}
 			{...props}
 		/>
 	);

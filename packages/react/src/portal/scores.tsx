@@ -143,11 +143,11 @@ function ScoreComment({ score }: { score: Score }) {
 			</Disclosure>
 			{open ? (
 				<span className="flex flex-col gap-1 pl-4.5">
-					<span className="text-xs text-dim">
+					<span className="text-meta text-dim">
 						{formatDateTime(score.timestamp)} · {score.source}
 					</span>
 					{hasMetadata(score) ? (
-						<span className="flex flex-col text-xs">
+						<span className="flex flex-col text-meta">
 							{Object.entries(score.metadata ?? {}).map(([key, value]) => (
 								<span key={key} className="break-words">
 									<span className="text-dim">{key}: </span>
@@ -193,7 +193,7 @@ export function ScoresPanel({
 		<Screen title="Scores" className={className}>
 			<ul
 				aria-label="Scores"
-				className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 text-sm sm:grid-cols-[fit-content(16rem)_fit-content(10rem)_minmax(0,1fr)_auto]"
+				className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 text-body sm:grid-cols-[fit-content(16rem)_fit-content(10rem)_minmax(0,1fr)_auto]"
 			>
 				{(hidden ? sorted.slice(0, PANEL_KEEP) : sorted).map((score) => (
 					<li
@@ -208,7 +208,7 @@ export function ScoresPanel({
 						<span className="col-span-full min-w-0 sm:col-span-1">
 							<ScoreComment score={score} />
 						</span>
-						<span className="col-span-full flex gap-3 text-xs whitespace-nowrap sm:col-span-1 sm:justify-end">
+						<span className="col-span-full flex gap-3 text-meta whitespace-nowrap sm:col-span-1 sm:justify-end">
 							{subjectOf?.(score)}
 							{(counts.get(keyOf(score)) ?? 0) > 1 ? (
 								<span className="text-dim">
@@ -222,7 +222,7 @@ export function ScoresPanel({
 			{hidden ? (
 				<Disclosure
 					onClick={() => setShowAll(true)}
-					className="w-full gap-2 border-line border-t px-3 py-2 text-[13px] text-dim"
+					className="w-full gap-2 border-line border-t px-3 py-2 text-data text-dim"
 				>
 					{hidden} more scores
 				</Disclosure>
@@ -250,7 +250,7 @@ export function ScoreReadings({
 	return (
 		<span
 			className={cn(
-				"inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+				"inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-meta",
 				className,
 			)}
 		>
@@ -301,16 +301,16 @@ export function ScoreList({
 						data-score={score.name}
 						className="border-line flex flex-col gap-1 border-b py-2 last:border-b-0"
 					>
-						<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+						<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-body">
 							<span className="font-medium break-all">{score.name}</span>
 							<span className="hw-glow-text">{formatScoreValue(score)}</span>
 							{subject}
-							<span className="text-dim ml-auto text-xs whitespace-nowrap">
+							<span className="text-dim ml-auto text-meta whitespace-nowrap">
 								{formatDateTime(score.timestamp)}
 							</span>
 						</div>
 						{score.comment ? (
-							<p className="m-0 text-sm break-words whitespace-pre-wrap">
+							<p className="m-0 text-body break-words whitespace-pre-wrap">
 								{score.comment}
 							</p>
 						) : null}
@@ -335,7 +335,7 @@ export function ScoreSection({
 	if (!scores.length) return null;
 	return (
 		<section className={cn("flex flex-col gap-1 py-3.5", className)}>
-			<h4 className="m-0 text-[13px] text-dim">Scores</h4>
+			<h4 className="m-0 text-data text-dim">Scores</h4>
 			<ScoreList scores={scores} subjectOf={subjectOf} />
 		</section>
 	);

@@ -168,52 +168,6 @@
 .hw-fit {
 	container-type: inline-size;
 }
-:where(
-		.barnacle-hw,
-		.barnacle-hw *,
-		.barnacle-hw ::before,
-		.barnacle-hw ::after
-	) {
-	box-sizing: border-box;
-	border: 0 solid var(--hw-glass-line);
-}
-.barnacle-hw
-	:where(h1, h2, h3, p, pre, ul, ol, table, fieldset, legend, figure, dl, dd) {
-	margin: 0;
-	padding: 0;
-	font-size: inherit;
-	font-weight: inherit;
-	list-style: none;
-}
-/* Only here, because this sheet is unlayered and would beat every min-w-* utility on the others. */
-.barnacle-hw :where(fieldset) {
-	min-width: 0;
-}
-.barnacle-hw :where(table) {
-	border-collapse: collapse;
-}
-.barnacle-hw :where(a) {
-	color: inherit;
-	text-decoration: inherit;
-}
-.barnacle-hw :where(pre, code) {
-	font-family: var(--hw-font-mono);
-}
-.barnacle-hw :where(button, input, select, textarea) {
-	font: inherit;
-	color: inherit;
-	background: transparent;
-	border: 0;
-	margin: 0;
-	padding: 0;
-}
-.barnacle-hw :where(button) {
-	cursor: pointer;
-}
-.barnacle-hw :where(:focus-visible) {
-	outline: 2px solid var(--hw-glow);
-	outline-offset: 3px;
-}
 
 /* A faceplate. Brushed grain over a vertical light falloff, with a bevel. */
 .hw-face {
@@ -379,7 +333,8 @@
 /* ---------- Glass display (dense data) ---------- */
 
 /* The stops have a maximum length, so a tall screen shades as a short one does. */
-.hw-glass {
+.hw-glass,
+.hw-table-screen::before {
 	position: relative;
 	background: linear-gradient(
 			165deg,
@@ -397,7 +352,9 @@
  * A display stays dark in the light theme, as an LCD does: glass keeps the
  * dark theme's display tokens.
  */
-.barnacle-hw[data-theme="light"] .hw-glass {
+.barnacle-hw[data-theme="light"] .hw-glass,
+.barnacle-hw[data-theme="light"] .hw-table-screen tbody,
+.barnacle-hw[data-theme="light"] .hw-table-screen::before {
 	color-scheme: dark;
 	--hw-silk: #e8e3d5;
 	--hw-silk-dim: #8e8b83;
@@ -968,6 +925,32 @@
 .hw-row[data-level="WARNING"] {
 	background: color-mix(in srgb, var(--hw-warning) 7%, transparent);
 }
+/* The glass starts under the column labels, so the labels sit on the panel. */
+.hw-table-screen {
+	position: relative;
+	--hw-table-head: 26px;
+}
+.hw-table-screen::before {
+	content: "";
+	position: absolute;
+	inset: var(--hw-table-head) 0 0;
+}
+.hw-table-screen table {
+	position: relative;
+}
+.hw-table-screen tbody {
+	color: var(--hw-glass-ink);
+}
+.hw-table-screen thead tr {
+	border-bottom: 0;
+}
+.hw-table-screen thead th {
+	height: var(--hw-table-head);
+	padding-top: 0;
+	padding-bottom: 8px;
+	vertical-align: bottom;
+	color: color-mix(in srgb, var(--hw-silk) 75%, transparent);
+}
 .hw-th {
 	font-family: var(--hw-font-silk);
 	font-weight: 600;
@@ -975,7 +958,6 @@
 	text-transform: uppercase;
 	letter-spacing: 0.12em;
 	color: var(--hw-glass-dim);
-	text-align: left;
 	white-space: nowrap;
 }
 
@@ -1335,7 +1317,7 @@
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
-.hw-preview :is(.text-sm, .text-\[13px\]) {
+.hw-preview :is(.text-body, .text-data) {
 	font-size: 12px;
 	line-height: 16px;
 }

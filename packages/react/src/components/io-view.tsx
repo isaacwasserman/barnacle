@@ -76,10 +76,7 @@ function ToolCall({
 	);
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
-			<div
-				ref={box}
-				className="relative font-mono text-[13px] leading-relaxed break-words"
-			>
+			<div ref={box} className="relative font-mono text-data break-words">
 				{/* Measures the one-line form; when it is wider than the box, each argument gets its own line. */}
 				<span
 					aria-hidden="true"
@@ -129,7 +126,7 @@ function ToolResult({
 					<Disclosure
 						open={false}
 						onClick={() => setOpen(true)}
-						className="gap-1 font-mono text-[13px] leading-relaxed"
+						className="gap-1 font-mono text-data"
 					>
 						<span className="truncate">{JSON.stringify(value)}</span>
 					</Disclosure>
@@ -137,7 +134,7 @@ function ToolResult({
 			) : (
 				<div
 					className={cn(
-						"min-w-0 text-[13px] leading-relaxed break-words whitespace-pre-wrap",
+						"min-w-0 text-data break-words whitespace-pre-wrap",
 						error ? "text-error" : "text-ink",
 					)}
 				>
@@ -174,9 +171,7 @@ function Parts({
 			return (
 				<div key={key} className="flex flex-col gap-1">
 					{part.name ? (
-						<span className="font-mono text-[13px] text-volume">
-							{part.name}
-						</span>
+						<span className="font-mono text-data text-volume">{part.name}</span>
 					) : null}
 					<ToolResult result={part} />
 				</div>
@@ -192,7 +187,7 @@ function Tool({ tool }: { tool: ToolDefinition }) {
 			<Disclosure
 				open={open}
 				onClick={() => setOpen(!open)}
-				className="items-baseline gap-2 text-[13px] leading-relaxed"
+				className="items-baseline gap-2 text-data"
 			>
 				<span className="shrink-0 font-mono text-volume">{tool.name}</span>
 				{tool.description ? (
@@ -215,7 +210,7 @@ function Tools({ tools }: { tools: ToolDefinition[] }) {
 			<Disclosure
 				open={open}
 				onClick={() => setOpen(!open)}
-				className="self-start pt-0.5 text-[13px] text-dim"
+				className="self-start pt-0.5 text-data text-dim"
 			>
 				Tools
 			</Disclosure>
@@ -227,7 +222,7 @@ function Tools({ tools }: { tools: ToolDefinition[] }) {
 					))}
 				</div>
 			) : (
-				<div className="truncate pt-0.5 text-[13px] text-dim">
+				<div className="truncate pt-0.5 text-data text-dim">
 					{tools.length} {tools.length === 1 ? "tool" : "tools"}:{" "}
 					{tools.map((tool) => tool.name).join(", ")}
 				</div>
@@ -250,7 +245,7 @@ function Messages({
 			{hidden ? (
 				<Disclosure
 					onClick={() => setShowAll(true)}
-					className="gap-2 border-y border-dashed border-line py-2 text-[13px] text-dim"
+					className="gap-2 border-y border-dashed border-line py-2 text-data text-dim"
 				>
 					{hidden} earlier messages
 				</Disclosure>
@@ -263,7 +258,7 @@ function Messages({
 						key={hidden + index}
 						className="grid grid-cols-1 gap-1 py-1.5 @md:grid-cols-[84px_minmax(0,1fr)] @md:gap-3"
 					>
-						<div className="flex gap-2 pt-0.5 text-[13px] text-dim @md:flex-col @md:gap-0">
+						<div className="flex gap-2 pt-0.5 text-data text-dim @md:flex-col @md:gap-0">
 							{role.charAt(0).toUpperCase() + role.slice(1)}
 							{name ? <span className="truncate text-dim">{name}</span> : null}
 						</div>
@@ -300,7 +295,7 @@ export function IoView({
 	return (
 		<section className="flex flex-col gap-2 py-3.5">
 			<div className="flex items-center justify-between gap-2">
-				<h4 className="text-[13px] text-dim">
+				<h4 className="text-data text-dim">
 					<Disclosure open={open} onClick={() => setOpen(!open)}>
 						{label}
 					</Disclosure>
@@ -331,11 +326,11 @@ export function IoView({
 			</div>
 			<div hidden={!open}>
 				{empty ? (
-					<div className="text-sm text-dim">{emptyText}</div>
+					<div className="text-body text-dim">{emptyText}</div>
 				) : typeof value === "string" ? (
 					<Markdown text={value} />
 				) : mode === "json" ? (
-					<pre className="overflow-x-auto text-[13px] leading-relaxed text-ink">
+					<pre className="overflow-x-auto text-data text-ink">
 						{JSON.stringify(value, null, 2)}
 					</pre>
 				) : messages ? (

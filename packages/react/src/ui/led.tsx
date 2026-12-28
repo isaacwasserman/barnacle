@@ -114,7 +114,7 @@ export function LevelLed({ level }: { level: Level }) {
 			<Led on={!!mark} color={mark?.color ?? "green"} size={7} />
 			<span
 				data-level={mark ? level : undefined}
-				className={cn("hw-level-word text-xs", mark?.tone ?? "text-dim")}
+				className={cn("hw-level-word text-meta", mark?.tone ?? "text-dim")}
 			>
 				{mark?.word ?? "OK"}
 			</span>

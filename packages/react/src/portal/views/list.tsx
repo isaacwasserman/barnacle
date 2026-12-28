@@ -95,7 +95,7 @@ export function MainCell({
 				</span>
 				{extra}
 			</div>
-			<div className="text-dim mt-0.5 truncate text-xs" title={detailTitle}>
+			<div className="text-dim mt-0.5 truncate text-meta" title={detailTitle}>
 				{detail ?? "–"}
 			</div>
 		</>

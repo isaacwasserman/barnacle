@@ -679,7 +679,7 @@ function Timeline({
 							<span
 								key={t.at}
 								className={cn(
-									"hw-ruler-tick absolute bottom-0 text-[10px] tabular-nums",
+									"hw-ruler-tick absolute bottom-0 text-tick tabular-nums",
 									t.at > 0 && "translate-x-1/2",
 								)}
 								data-edge={t.at === 0 ? "" : undefined}
@@ -1060,10 +1060,12 @@ function LiveRow({
 					<button
 						type="button"
 						className={cn(
-							"hw-track-name min-w-0 flex-1 truncate text-left text-sm",
+							"hw-track-name min-w-0 flex-1 truncate text-left text-body",
 							row.key === LIVE_NO_GROUP
 								? "text-dim"
-								: groupBy !== "name" && "font-mono text-xs",
+								: groupBy === "name"
+									? "font-medium"
+									: "font-mono text-meta",
 						)}
 						onClick={(e) => onPreview({ kind: "row", row: row.key }, e)}
 						title={label}
@@ -1086,7 +1088,7 @@ function LiveRow({
 				>
 					<GridLines ticks={ticks} span={span} />
 					{loading && !row.traces.length ? (
-						<span className="text-dim absolute inset-y-0 left-2 flex items-center text-xs">
+						<span className="text-dim absolute inset-y-0 left-2 flex items-center text-meta">
 							Loading
 						</span>
 					) : null}
@@ -1109,7 +1111,7 @@ function LiveRow({
 									onPreview({ kind: "trace", row: row.key, trace: t.id }, e)
 								}
 							>
-								<span className="hw-live-label relative block truncate text-xs leading-[12px]">
+								<span className="hw-live-label relative block truncate text-meta leading-[12px]">
 									{t.name ? <AliasText text={t.name} /> : null}
 								</span>
 							</button>
@@ -1292,7 +1294,7 @@ function RowDetail({
 			>
 				<GridLines ticks={ticks} span={span} />
 				{traces.length === 0 && !loading ? (
-					<span className="text-dim absolute inset-y-0 left-2 flex items-center text-xs">
+					<span className="text-dim absolute inset-y-0 left-2 flex items-center text-meta">
 						No traces in view. Drag the timeline to see older traces.
 					</span>
 				) : null}
@@ -1346,7 +1348,7 @@ function RowDetail({
 									)
 								}
 							>
-								<span className="hw-live-label relative block truncate text-[10px] leading-[12px]">
+								<span className="hw-live-label relative block truncate text-tick leading-[12px]">
 									{item.children ? (
 										<span aria-hidden="true" className="mr-0.5">
 											{unfolded.has(item.observation.id) ? "▾" : "▸"}
@@ -1722,21 +1724,21 @@ function SessionPreview({
 								aria-expanded={t.id === shown}
 								onClick={() => setSelected(t.id)}
 								className={cn(
-									"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-sm",
+									"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-body",
 									t.id === shown && "hw-glow-text",
 								)}
 							>
-								<span className="text-dim w-5 flex-none text-right text-xs">
+								<span className="text-dim w-5 flex-none text-right text-meta">
 									{index + 1}
 								</span>
 								<LevelLed level={t.level} />
 								<span className="min-w-0 flex-1 truncate">
 									{t.name ? <AliasText text={t.name} /> : "Trace"}
 								</span>
-								<span className="text-dim flex-none text-xs">
+								<span className="text-dim flex-none text-meta">
 									{formatWhen(t.timestamp)}
 								</span>
-								<span className="flex-none text-xs">
+								<span className="flex-none text-meta">
 									{formatDuration(t.latencyMs)}
 								</span>
 							</button>

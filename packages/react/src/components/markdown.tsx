@@ -67,7 +67,7 @@ function inline(text: string): ReactNode[] {
 		if (piece.length > 2 && piece.startsWith("`"))
 			return (
 				// biome-ignore lint/suspicious/noArrayIndexKey: pieces have no stable id
-				<code key={i} className="bg-glass px-1 font-mono text-[13px]">
+				<code key={i} className="bg-glass px-1 font-mono text-data">
 					<AliasText text={piece.slice(1, -1)} />
 				</code>
 			);
@@ -86,14 +86,14 @@ function inline(text: string): ReactNode[] {
 /** Shows message text with code blocks, inline code, bold text, headings, and lists. */
 export function Markdown({ text }: { text: string }) {
 	return (
-		<div className="flex min-w-0 flex-col gap-2 text-sm leading-relaxed break-words">
+		<div className="flex min-w-0 flex-col gap-2 text-body leading-relaxed break-words">
 			{parseBlocks(text).map((block, i) => {
 				const key = `${block.kind}-${i}`;
 				if (block.kind === "code")
 					return (
 						<pre
 							key={key}
-							className="overflow-x-auto bg-glass px-3 py-2 font-mono text-[13px] leading-relaxed"
+							className="overflow-x-auto bg-glass px-3 py-2 font-mono text-data"
 						>
 							{block.text}
 						</pre>

@@ -34,7 +34,10 @@ export function DrawerContent({
 				<DialogPrimitive.Title className="sr-only">
 					{title}
 				</DialogPrimitive.Title>
-				<HardwareRoot theme={theme} className={cn("hw-preview", bodyClassName)}>
+				<HardwareRoot
+					theme={theme}
+					className={cn("hw-face hw-preview", bodyClassName)}
+				>
 					{children}
 				</HardwareRoot>
 			</DialogPrimitive.Content>

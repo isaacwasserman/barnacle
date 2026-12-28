@@ -76,12 +76,7 @@ export function JsonView({
 	className,
 }: { value: unknown; defaultDepth?: number; className?: string }) {
 	return (
-		<div
-			className={cn(
-				"overflow-x-auto pl-4 font-mono text-[13px] leading-relaxed",
-				className,
-			)}
-		>
+		<div className={cn("overflow-x-auto pl-4 font-mono text-data", className)}>
 			<Node value={value} depth={0} defaultDepth={defaultDepth} />
 		</div>
 	);

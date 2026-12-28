@@ -86,9 +86,7 @@ export function VuMeter({
 	}, [target]);
 
 	const ticks = 21;
-	const caption = (
-		<Label tone={fill ? "dim" : "bright"}>{label}</Label>
-	);
+	const caption = <Label tone={fill ? "dim" : "bright"}>{label}</Label>;
 	return (
 		<div
 			data-slot="vu-meter"

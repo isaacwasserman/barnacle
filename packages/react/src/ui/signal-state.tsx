@@ -51,7 +51,7 @@ export function SignalState({
 			</div>
 			{children ? (
 				surface === "glass" ? (
-					<p className="max-w-md text-dim text-sm">{children}</p>
+					<p className="max-w-md text-dim text-body">{children}</p>
 				) : (
 					<Strip tint={tint} layout="block" dot className="max-w-md">
 						{children}

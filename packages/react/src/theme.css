@@ -26,6 +26,17 @@
 	--color-logo-span: var(--hw-logo-span);
 	--color-logo-span-alt: var(--hw-logo-span-alt);
 
+	--text-title: 20px;
+	--text-title--line-height: 1.25;
+	--text-body: 14px;
+	--text-body--line-height: 1.45;
+	--text-data: 13px;
+	--text-data--line-height: 1.625;
+	--text-meta: 12px;
+	--text-meta--line-height: 1.35;
+	--text-tick: 10px;
+	--text-tick--line-height: 1;
+
 	--font-sans: var(--hw-font-silk);
 	--font-mono: var(--hw-font-mono);
 }

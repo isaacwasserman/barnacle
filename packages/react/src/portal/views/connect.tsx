@@ -17,21 +17,19 @@ export function HwConnectView({ url }: { url: string }) {
 				</>
 			}
 		>
-			<Screen
-				title="Endpoint"
-				meta={<CopyButton value={url} label="Copy URL" />}
-				className="max-w-3xl"
-				bodyClassName="px-3 py-2"
-			>
-				<pre className="hw-glow-text font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
-					{url}
-				</pre>
-				<div className="border-line text-dim mt-2 border-t pt-2 text-sm">
-					Connect an AI agent to read the data in this portal. The first time
-					the agent connects, it opens a sign-in page. After you sign in, the
-					agent reads the data as you.
-				</div>
-			</Screen>
+			<div className="flex max-w-3xl items-center gap-3">
+				<Screen className="flex-1" bodyClassName="px-3 py-2">
+					<pre className="hw-glow-text font-mono text-body break-all whitespace-pre-wrap">
+						{url}
+					</pre>
+				</Screen>
+				<CopyButton value={url} label="Copy URL" />
+			</div>
+			<p className="text-silk-dim text-body mt-3 max-w-3xl">
+				Connect an AI agent to read the data in this portal. The first time the
+				agent connects, it opens a sign-in page. After you sign in, the agent
+				reads the data as you.
+			</p>
 		</Module>
 	);
 }

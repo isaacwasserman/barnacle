@@ -143,7 +143,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 		).data ?? [];
 	if (state.error)
 		return (
-			<Module inset>
+			<Module>
 				<SignalState state="error" title="No signal" onRetry={state.reload}>
 					{errorMessage(state.error)}
 				</SignalState>
@@ -152,7 +152,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 	const session = state.data;
 	if (!session)
 		return (
-			<Module inset>
+			<Module>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -162,7 +162,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 			<div className="flex flex-col gap-2">
 				<Module ears>
 					<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-						<h1 className="hw-brand text-2xl">Session</h1>
+						<h1 className="hw-brand text-title">Session</h1>
 						<NamePlate className="min-w-48 flex-1">
 							<span className="font-mono">
 								<AliasText text={session.id} />
@@ -176,7 +176,7 @@ export function HwSessionDetailView({ id }: { id: string }) {
 					<ScoresPanel scores={sessionScores ?? []} className="mt-5" />
 				</Module>
 
-				<Module title="Conversation" inset>
+				<Module title="Conversation">
 					<ol className="flex flex-col gap-4">
 						{session.traces.map((trace, index) => {
 							const scores = traceScores.filter(
@@ -185,68 +185,68 @@ export function HwSessionDetailView({ id }: { id: string }) {
 							return (
 								<li key={trace.id}>
 									<Screen
-										title={
-											<span className="flex items-center gap-3">
-												<Lcd
-													value={String(index + 1)}
-													cells={2}
-													size={12}
-													label={`Turn ${index + 1}`}
-												/>
-												<Button
-													variant="link"
-													className="text-sm font-medium normal-case"
-													onClick={() => go(["traces", trace.id])}
-												>
-													{trace.name ? (
-														<AliasText text={trace.name} />
-													) : (
-														"Trace"
-													)}
-												</Button>
-											</span>
-										}
-										meta={
+										head={
 											<>
-												<LevelLed level={trace.level} />
-												<ChipList
-													items={trace.tags}
-													onSelect={(tag) =>
-														go(["traces"], { q: fieldQuery("tag", tag) })
-													}
-												/>
-												<span className="text-dim text-xs whitespace-nowrap">
-													{formatDateTime(trace.timestamp)}
+												<span className="flex items-center gap-3">
+													<Lcd
+														value={String(index + 1)}
+														cells={2}
+														size={12}
+														label={`Turn ${index + 1}`}
+													/>
+													<Button
+														variant="link"
+														className="text-body font-medium"
+														onClick={() => go(["traces", trace.id])}
+													>
+														{trace.name ? (
+															<AliasText text={trace.name} />
+														) : (
+															"Trace"
+														)}
+													</Button>
 												</span>
-												<span className="text-xs whitespace-nowrap">
-													{formatDuration(trace.latencyMs)}
-												</span>
-												<span className="text-cost text-xs whitespace-nowrap">
-													{formatCost(trace.totalCost)}
-												</span>
-												<ScoreReadings
-													scores={scores}
-													detailed
-													subjectOf={(score) => {
-														const observationId = observationIdOf(score);
-														return observationId ? (
-															<Button
-																variant="link"
-																className="text-xs"
-																onClick={() =>
-																	go(["traces", trace.id], {
-																		obs: observationId,
-																	})
-																}
-															>
-																on observation {shortId(observationId)}
-															</Button>
-														) : null;
-													}}
-												/>
-												<Button onClick={() => go(["traces", trace.id])}>
-													Open <Icon name="next" />
-												</Button>
+												<div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+													<LevelLed level={trace.level} />
+													<ChipList
+														items={trace.tags}
+														onSelect={(tag) =>
+															go(["traces"], { q: fieldQuery("tag", tag) })
+														}
+													/>
+													<span className="text-dim text-meta whitespace-nowrap">
+														{formatDateTime(trace.timestamp)}
+													</span>
+													<span className="text-meta whitespace-nowrap">
+														{formatDuration(trace.latencyMs)}
+													</span>
+													<span className="text-cost text-meta whitespace-nowrap">
+														{formatCost(trace.totalCost)}
+													</span>
+													<ScoreReadings
+														scores={scores}
+														detailed
+														subjectOf={(score) => {
+															const observationId = observationIdOf(score);
+															return observationId ? (
+																<Button
+																	variant="link"
+																	className="text-meta"
+																	onClick={() =>
+																		go(["traces", trace.id], {
+																			obs: observationId,
+																		})
+																	}
+																>
+																	on observation {shortId(observationId)}
+																</Button>
+															) : null;
+														}}
+													/>
+													<Button onClick={() => go(["traces", trace.id])}>
+														Open <Icon name="next" />
+													</Button>
+												</div>
 											</>
 										}
 										bodyClassName="grid grid-cols-1 gap-x-8 px-3 lg:grid-cols-2"

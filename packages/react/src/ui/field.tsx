@@ -14,7 +14,7 @@ export function Field({
 			<Label tone="glass" className="max-sm:w-[5.75rem] max-sm:flex-none">
 				{label}
 			</Label>
-			<span className="min-w-0 text-sm break-words">{children}</span>
+			<span className="min-w-0 text-body break-words">{children}</span>
 		</div>
 	);
 }

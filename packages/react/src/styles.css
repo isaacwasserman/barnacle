@@ -3,6 +3,7 @@
  * Tailwind. Every rule outside Tailwind's utilities is scoped to .barnacle-hw.
  */
 @import "tailwindcss/theme" layer(barnacle);
+@import "./ui/reset.css";
 @import "tailwindcss/utilities";
 @import "./theme.css";
 @import "./fonts.css";

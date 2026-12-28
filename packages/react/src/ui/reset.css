@@ -1,0 +1,50 @@
+/*
+ * The portal's element reset. It is scoped to .barnacle-hw, so it beats a
+ * host page's element rules, and it loads before Tailwind's utilities, so a
+ * utility on an element wins over it.
+ */
+:where(
+		.barnacle-hw,
+		.barnacle-hw *,
+		.barnacle-hw ::before,
+		.barnacle-hw ::after
+	) {
+	box-sizing: border-box;
+	border: 0 solid var(--hw-glass-line);
+}
+.barnacle-hw
+	:where(h1, h2, h3, p, pre, ul, ol, table, fieldset, legend, figure, dl, dd) {
+	margin: 0;
+	padding: 0;
+	font-size: inherit;
+	font-weight: inherit;
+	list-style: none;
+}
+.barnacle-hw :where(fieldset) {
+	min-width: 0;
+}
+.barnacle-hw :where(table) {
+	border-collapse: collapse;
+}
+.barnacle-hw :where(a) {
+	color: inherit;
+	text-decoration: inherit;
+}
+.barnacle-hw :where(pre, code) {
+	font-family: var(--hw-font-mono);
+}
+.barnacle-hw :where(button, input, select, textarea) {
+	font: inherit;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+.barnacle-hw :where(button) {
+	cursor: pointer;
+}
+.barnacle-hw :where(:focus-visible) {
+	outline: 2px solid var(--hw-glow);
+	outline-offset: 3px;
+}

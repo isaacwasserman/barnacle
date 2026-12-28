@@ -204,30 +204,29 @@ export function HwTracesView({ connection }: { connection: PortalProps }) {
 			cell: (trace) => (
 				<>
 					{trace.userId ? (
-						<button
-							type="button"
-							className="block max-w-full truncate text-left"
+						<Button
+							variant="inline"
 							onClick={(e) => {
 								e.stopPropagation();
 								addFilter(fieldQuery("user", trace.userId as string));
 							}}
 						>
 							<AliasText text={trace.userId} />
-						</button>
+						</Button>
 					) : (
 						<span className="text-dim">–</span>
 					)}
 					{trace.sessionId ? (
-						<button
-							type="button"
-							className="text-dim mt-0.5 block max-w-full truncate text-left font-mono text-xs"
+						<Button
+							variant="inline"
+							className="text-dim mt-0.5 font-mono text-meta"
 							onClick={(e) => {
 								e.stopPropagation();
 								go(["sessions", trace.sessionId as string]);
 							}}
 						>
 							<AliasText text={trace.sessionId} />
-						</button>
+						</Button>
 					) : null}
 				</>
 			),

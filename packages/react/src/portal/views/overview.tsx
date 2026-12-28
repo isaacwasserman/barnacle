@@ -5,7 +5,6 @@ import { fieldQuery, useNav } from "../../lib/portal-state.js";
 import { LedLadder } from "../../ui/led.js";
 import { Module } from "../../ui/module.js";
 import { Readout, segCost, segCount, segDuration } from "../../ui/readout.js";
-import { Screen } from "../../ui/screen.js";
 import { SignalState } from "../../ui/signal-state.js";
 import {
 	Table,
@@ -14,6 +13,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	TableScreen,
 } from "../../ui/table.js";
 import { VuMeter } from "../../ui/vu-meter.js";
 import { RangeKnob } from "../range-knob.js";
@@ -122,12 +122,12 @@ function Overview({ data }: { data: OverviewData }) {
 
 	return (
 		<div className="flex flex-col gap-2">
-			<Module title="Activity" inset bodyClassName="pt-1">
+			<Module title="Activity" bodyClassName="pt-1">
 				<Spectrum days={data.daily} />
 			</Module>
 
 			<Module title="Trace names" ears>
-				<Screen bodyClassName="overflow-x-auto">
+				<TableScreen>
 					<Table className="sm:min-w-[900px] sm:table-fixed">
 						<colgroup>
 							<col className="sm:w-56" />
@@ -191,12 +191,12 @@ function Overview({ data }: { data: OverviewData }) {
 							})}
 						</TableBody>
 					</Table>
-				</Screen>
+				</TableScreen>
 			</Module>
 
-			<Module title="Models" inset>
+			<Module title="Models">
 				{models.length ? (
-					<Screen bodyClassName="overflow-x-auto">
+					<TableScreen>
 						<Table className="sm:min-w-[720px]">
 							<TableHeader>
 								<TableRow>
@@ -222,7 +222,7 @@ function Overview({ data }: { data: OverviewData }) {
 											go(["traces"], { q: fieldQuery("model", row.model) })
 										}
 									>
-										<TableCell className="max-w-56 truncate font-mono text-xs max-sm:w-full max-sm:max-w-0">
+										<TableCell className="max-w-56 truncate font-mono text-meta max-sm:w-full max-sm:max-w-0">
 											{row.model}
 										</TableCell>
 										<TableCell className="w-[30%]">
@@ -253,7 +253,7 @@ function Overview({ data }: { data: OverviewData }) {
 								))}
 							</TableBody>
 						</Table>
-					</Screen>
+					</TableScreen>
 				) : (
 					<SignalState state="empty" title="No generations" />
 				)}

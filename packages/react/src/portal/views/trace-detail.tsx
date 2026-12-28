@@ -38,6 +38,7 @@ import { Readout, segCost, segCount, segDuration } from "../../ui/readout.js";
 import { Resizer, useStoredWidth } from "../../ui/resizer.js";
 import { Screen } from "../../ui/screen.js";
 import { SignalState } from "../../ui/signal-state.js";
+import { Strip } from "../../ui/strip.js";
 import {
 	ScoreReadings,
 	ScoreSection,
@@ -234,11 +235,11 @@ export function Arrangement({
 	let pulled = 0;
 	return (
 		<Screen
-			title="Arrangement"
+			title="Timeline"
 			meta={
 				compact ? undefined : (
 					<span className="flex items-center gap-2">
-						<Label tone="glass">Cursor</Label>
+						<Label>Cursor</Label>
 						<Lcd
 							value={clock(cursor ?? 0)}
 							size={13}
@@ -262,7 +263,7 @@ export function Arrangement({
 							<span
 								key={t}
 								className={cn(
-									"hw-ruler-tick absolute bottom-0 font-mono text-[10px]",
+									"hw-ruler-tick absolute bottom-0 font-mono text-tick",
 									i > 0 && "-translate-x-1/2",
 								)}
 								style={{ left: pct(t) }}
@@ -348,7 +349,7 @@ export function Arrangement({
 										{t.name}
 									</button>
 									{compact ? null : (
-										<Label tone="glass" className="flex-none text-[8px]">
+										<Label tone="glass" className="flex-none">
 											{t.type}
 										</Label>
 									)}
@@ -364,7 +365,7 @@ export function Arrangement({
 									{t.note ? (
 										<span
 											className={cn(
-												"hw-clip-note absolute inset-y-0 right-0 flex items-center truncate text-[11px]",
+												"hw-clip-note absolute inset-y-0 right-0 flex items-center truncate text-meta",
 												t.level === "ERROR" ? "text-error" : "text-warning",
 											)}
 											style={{
@@ -417,7 +418,7 @@ export function Arrangement({
 											) : null}
 											<span
 												className={cn(
-													"relative block truncate px-1.5 text-[11px]",
+													"relative block truncate px-1.5 text-meta",
 													compact ? "leading-[14px]" : "leading-[24px]",
 												)}
 											>
@@ -435,7 +436,7 @@ export function Arrangement({
 								</div>
 								<span
 									className={cn(
-										"text-dim flex min-w-0 items-center justify-end overflow-hidden text-xs whitespace-nowrap",
+										"text-dim flex min-w-0 items-center justify-end overflow-hidden text-meta whitespace-nowrap",
 										compact ? "px-1.5" : "px-3",
 									)}
 									data-length=""
@@ -503,14 +504,14 @@ export function ObservationInspector({
 			title={typeLabel(o.type)}
 			meta={
 				<>
-					<span className="font-mono text-xs">{shortId(o.id)}</span>
+					<Strip>{shortId(o.id)}</Strip>
 					<CopyButton value={o} label="Copy JSON" />
 				</>
 			}
 			bodyClassName="flex flex-col"
 		>
 			<div className="flex flex-wrap items-center gap-3 px-3 pt-3">
-				<h3 className="hw-glow-text text-xl font-semibold break-all">
+				<h3 className="hw-glow-text text-title font-semibold break-all">
 					{o.name}
 				</h3>
 				<LevelLed level={o.level} />
@@ -519,7 +520,7 @@ export function ObservationInspector({
 				{o.model ? <Field label="Model">{o.model}</Field> : null}
 				{params ? (
 					<Field label="Parameters">
-						<span className="font-mono text-xs">{params}</span>
+						<span className="font-mono text-meta">{params}</span>
 					</Field>
 				) : null}
 				{o.totalCost !== null ? (
@@ -544,7 +545,7 @@ export function ObservationInspector({
 			{o.statusMessage ? (
 				<div
 					className={cn(
-						"border-line border-b p-3 text-sm",
+						"border-line border-b p-3 text-body",
 						o.level === "ERROR"
 							? "text-error"
 							: o.level === "WARNING"
@@ -564,7 +565,7 @@ export function ObservationInspector({
 						/>
 						<span className="hw-spectrum-bar text-volume h-full flex-1" />
 					</div>
-					<div className="text-dim flex justify-between text-xs">
+					<div className="text-dim flex justify-between text-meta">
 						<span>Waiting {formatDuration(wait)}</span>
 						<span>Streaming {formatDuration(o.latencyMs - wait)}</span>
 					</div>
@@ -681,7 +682,7 @@ export function TraceSummary({
 					)}
 				</Field>
 				<Field label="Trace id">
-					<span className="font-mono text-xs" title={trace.id}>
+					<span className="font-mono text-meta" title={trace.id}>
 						{compact ? shortId(trace.id) : trace.id}
 					</span>
 				</Field>
@@ -731,7 +732,7 @@ function ScoreSubject({
 	return (
 		<Button
 			variant="link"
-			className="text-xs"
+			className="text-meta"
 			onClick={() => onSelect(observationId)}
 		>
 			on {observation.name ?? "observation"}
@@ -773,7 +774,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 
 	if (state.error)
 		return (
-			<Module inset>
+			<Module>
 				{statusOf(state.error) === 404 ? (
 					<SignalState state="empty" title="Not found">
 						It may still be arriving. Spans can take a few seconds to show.
@@ -788,7 +789,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 	const trace = state.data;
 	if (!trace)
 		return (
-			<Module inset>
+			<Module>
 				<SignalState state="loading" title="Loading" />
 			</Module>
 		);
@@ -831,7 +832,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 							} as CSSProperties
 						}
 					>
-						<Module title="Timeline" className="min-w-0">
+						<Module className="min-w-0">
 							<Arrangement
 								trace={trace}
 								selected={observation ? observation.id : ROOT}
@@ -849,7 +850,7 @@ export function HwTraceDetailView({ id }: { id: string }) {
 							onCommit={panel.commit}
 							onReset={panel.reset}
 						/>
-						<Module title="Inspector" className="min-w-0">
+						<Module className="min-w-0">
 							{observation ? (
 								<ObservationInspector
 									observation={observation}

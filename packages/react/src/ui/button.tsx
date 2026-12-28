@@ -19,6 +19,8 @@ export const buttonVariants = cva("", {
 			ghost: "hw-ghost",
 			/** Glowing text on a display, for a value that opens something. */
 			link: "hw-glow-text text-left",
+			/** Text in a table cell that filters or opens something: plain until hover. */
+			inline: "block max-w-full truncate text-left hover:text-glow",
 		},
 		size: {
 			default: "",

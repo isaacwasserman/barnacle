@@ -112,7 +112,7 @@ export function SearchField({
 				) : null}
 			</form>
 			{help && fields ? (
-				<Screen bodyClassName="p-3 text-sm">
+				<Screen bodyClassName="p-3 text-body">
 					<p className="mb-3 max-w-3xl">
 						Type words to search ids, names, users, and sessions. Use{" "}
 						<code className="hw-glow-text">field:value</code> to filter, and

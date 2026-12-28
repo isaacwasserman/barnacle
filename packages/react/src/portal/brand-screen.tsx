@@ -40,7 +40,7 @@ export function BrandScreen({
 					<span className="hw-crt-mascot">
 						<Logo size={3} />
 					</span>
-					<span ref={wordmark} className="hw-brand text-xl">
+					<span ref={wordmark} className="hw-brand text-title">
 						{title}
 					</span>
 				</span>
