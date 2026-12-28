@@ -1,6 +1,6 @@
 /*
  * The portal's stylesheet. It is precompiled, so the host does not need
- * Tailwind. Every rule outside Tailwind's utilities is scoped to .barnacle-hw.
+ * Tailwind. The build scopes every rule to .barnacle-hw (scripts/scope-css.ts).
  */
 @import "tailwindcss/theme" layer(barnacle);
 @import "tailwindcss/utilities";
