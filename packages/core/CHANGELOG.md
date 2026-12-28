@@ -1,5 +1,12 @@
 # @barnacle/core
 
+## 0.9.0
+
+### Minor Changes
+
+- 1cee0e9: A `modelPrices` entry can have a `cost` function, for pricing that a price per token cannot express, such as a higher price for long prompts. The new `priceUsage` export prices a usage from a price map. Cache writes with any TTL, such as `input_cache_creation_330s`, now count as input tokens.
+- 11acc24: Removed `backfillCacheUsage()`. If you still have observations from before Barnacle read cache usage, run it on the earlier version before you upgrade.
+
 ## 0.8.0
 
 ### Minor Changes
