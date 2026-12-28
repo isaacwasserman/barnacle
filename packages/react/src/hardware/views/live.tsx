@@ -1699,23 +1699,25 @@ function TracePreview({
 	const picked = trace.observations.find((o) => o.id === selected);
 	return (
 		<AliasProvider aliases={trace.aliases}>
-			<TraceSummary trace={trace} scores={scores} open={open} compact />
-			<Arrangement
-				trace={trace}
-				selected={picked ? picked.id : ROOT}
-				onSelect={setSelected}
-				compact
-			/>
-			{picked ? (
-				<ObservationInspector
-					observation={picked}
-					scores={scores.filter(
-						(score) => observationIdOf(score) === picked.id,
-					)}
+			<div className="hw-glass hw-preview-display flex flex-col">
+				<TraceSummary trace={trace} scores={scores} open={open} compact />
+				<Arrangement
+					trace={trace}
+					selected={picked ? picked.id : ROOT}
+					onSelect={setSelected}
+					compact
 				/>
-			) : (
-				<TraceInspector trace={trace} />
-			)}
+				{picked ? (
+					<ObservationInspector
+						observation={picked}
+						scores={scores.filter(
+							(score) => observationIdOf(score) === picked.id,
+						)}
+					/>
+				) : (
+					<TraceInspector trace={trace} />
+				)}
+			</div>
 		</AliasProvider>
 	);
 }
@@ -1752,44 +1754,46 @@ function SessionPreview({
 	const shown = selected ?? session.traces.at(-1)?.id;
 	return (
 		<AliasProvider aliases={session.aliases}>
-			<SessionSummary session={session} scores={scores} open={open} compact />
-			<Screen title="Conversation" bodyClassName="flex flex-col">
-				<ol>
-					{session.traces.map((t, index) => (
-						<li key={t.id} className="hw-glass-line border-b last:border-b-0">
-							<button
-								type="button"
-								aria-expanded={t.id === shown}
-								onClick={() => setSelected(t.id)}
-								className={cn(
-									"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-sm",
-									t.id === shown && "hw-glow-text",
-								)}
-							>
-								<span className="hw-glass-dim w-5 flex-none text-right text-xs">
-									{index + 1}
-								</span>
-								<LevelLed level={t.level} />
-								<span className="min-w-0 flex-1 truncate">
-									{t.name ? <AliasText text={t.name} /> : "Trace"}
-								</span>
-								<span className="hw-glass-dim flex-none text-xs">
-									{formatWhen(t.timestamp)}
-								</span>
-								<span className="flex-none text-xs">
-									{formatDuration(t.latencyMs)}
-								</span>
-							</button>
-							{t.id === shown ? (
-								<div className="hw-io grid grid-cols-1 gap-x-6 px-3 sm:grid-cols-2">
-									<IoView label="Input" value={t.input} />
-									<IoView label="Output" value={t.output} />
-								</div>
-							) : null}
-						</li>
-					))}
-				</ol>
-			</Screen>
+			<div className="hw-glass hw-preview-display flex flex-col">
+				<SessionSummary session={session} scores={scores} open={open} compact />
+				<Screen title="Conversation" bodyClassName="flex flex-col">
+					<ol>
+						{session.traces.map((t, index) => (
+							<li key={t.id} className="hw-glass-line border-b last:border-b-0">
+								<button
+									type="button"
+									aria-expanded={t.id === shown}
+									onClick={() => setSelected(t.id)}
+									className={cn(
+										"flex w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left text-sm",
+										t.id === shown && "hw-glow-text",
+									)}
+								>
+									<span className="hw-glass-dim w-5 flex-none text-right text-xs">
+										{index + 1}
+									</span>
+									<LevelLed level={t.level} />
+									<span className="min-w-0 flex-1 truncate">
+										{t.name ? <AliasText text={t.name} /> : "Trace"}
+									</span>
+									<span className="hw-glass-dim flex-none text-xs">
+										{formatWhen(t.timestamp)}
+									</span>
+									<span className="flex-none text-xs">
+										{formatDuration(t.latencyMs)}
+									</span>
+								</button>
+								{t.id === shown ? (
+									<div className="hw-io grid grid-cols-1 gap-x-6 px-3 sm:grid-cols-2">
+										<IoView label="Input" value={t.input} />
+										<IoView label="Output" value={t.output} />
+									</div>
+								) : null}
+							</li>
+						))}
+					</ol>
+				</Screen>
+			</div>
 		</AliasProvider>
 	);
 }

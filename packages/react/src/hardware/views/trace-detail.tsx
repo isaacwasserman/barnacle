@@ -240,7 +240,7 @@ export function Arrangement({
 	let pulled = 0;
 	return (
 		<Screen
-			title="Arrangement"
+			title={compact ? undefined : "Arrangement"}
 			meta={
 				compact ? undefined : (
 					<span className="flex items-center gap-2">
