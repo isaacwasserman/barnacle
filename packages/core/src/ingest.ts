@@ -8,31 +8,21 @@ import {
 	readStringArray,
 	writeJson,
 } from "./sql.js";
-import type {
-	BarnacleConfig,
-	Db,
-	ModelPrice,
-	ObservationRow,
-	SvcCtx,
-	TraceRow,
-} from "./types.js";
+import type { Db, ObservationRow, SvcCtx, TraceRow } from "./types.js";
 import { costOf, costPart, tokensOf } from "./usage.js";
 
+type WriteCtx = Pick<SvcCtx, "dialect" | "config" | "logger">;
+
 function toObservationRow(
+	svc: WriteCtx,
 	observation: ObservationInput,
-	prices: ModelPrice[] | undefined,
 	limits: Limits,
 	now: string,
 ): ObservationRow {
 	const text = <T extends string | null>(value: T) =>
 		limitString(value, limits);
 	const tokens = tokensOf(observation.usageDetails);
-	const cost = costOf(
-		observation.model,
-		observation.costDetails,
-		observation.usageDetails,
-		prices,
-	);
+	const cost = costOf(observation, svc.config.modelPrices, svc.logger);
 	const latencyMs = observation.endTime
 		? Math.max(
 				0,
@@ -324,19 +314,16 @@ export async function ingestSpans(
 	spans: ParsedSpan[],
 ): Promise<void> {
 	if (!spans.length) return;
-	await svc.db
-		.transaction()
-		.execute((trx) => writeSpans(trx, svc.dialect, spans, svc.config));
+	await svc.db.transaction().execute((trx) => writeSpans(trx, svc, spans));
 }
 
 export async function writeSpans(
 	trx: Db,
-	dialect: Dialect,
+	svc: WriteCtx,
 	spans: ParsedSpan[],
-	config: Pick<BarnacleConfig, "modelPrices" | "limits">,
 ): Promise<void> {
-	const prices = config.modelPrices;
-	const limits = limitsOf(config);
+	const { dialect } = svc;
+	const limits = limitsOf(svc.config);
 	// A crash can lose the last few hundred milliseconds of commits, but not
 	// corrupt them. A queued batch is then still in the queue, because its delete
 	// is lost too. Waiting for the WAL flush made each batch about 4x slower.
@@ -347,7 +334,7 @@ export async function writeSpans(
 	for (const { observation } of spans)
 		observations.set(
 			observation.id,
-			toObservationRow(observation, prices, limits, now),
+			toObservationRow(svc, observation, limits, now),
 		);
 	const updatesByTrace = new Map<string, TraceUpdate[]>();
 	for (const { trace } of spans) {

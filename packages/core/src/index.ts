@@ -9,7 +9,6 @@ import { oauthServer } from "futonic/oauth";
 import { z } from "zod";
 import { type AliasInput, registerAlias } from "./aliases.js";
 import { canRead } from "./auth.js";
-import { backfillCacheUsage } from "./backfill.js";
 import { createBarnacleEndpoints } from "./endpoints/index.js";
 import {
 	type DrainOptions,
@@ -22,7 +21,7 @@ import {
 import { limitsOf, withBodyLimits } from "./limits.js";
 import { MCP_RESOURCE, MCP_SCOPES, createMcpEndpoint } from "./mcp.js";
 import { barnacleSchema } from "./schema.js";
-import type { BarnacleConfig } from "./types.js";
+import type { BarnacleConfig, CostFunction } from "./types.js";
 
 export {
 	DEFAULT_MAX_INGESTION_BYTES,
@@ -38,6 +37,8 @@ export type {
 	ApiKeyPair,
 	BarnacleConfig,
 	CanAccess,
+	CostCall,
+	CostFunction,
 	IngestionConfig,
 	Level,
 	LimitsConfig,
@@ -64,6 +65,7 @@ export type { LiveObservation, LiveSnapshot, LiveTrace } from "./live.js";
 export { LIVE_GROUP_BY, LIVE_NO_GROUP, type LiveGroupBy } from "./live-keys.js";
 export type { BarnacleSchema } from "./schema.js";
 export { TRACE_SEARCH_FIELDS } from "./filter.js";
+export { priceUsage } from "./usage.js";
 
 export type * from "better-call";
 export type * from "futonic";
@@ -92,6 +94,9 @@ const configSchema = z.object({
 				inputPerToken: z.number().optional(),
 				outputPerToken: z.number().optional(),
 				prices: z.record(z.string(), z.number()).optional(),
+				cost: z
+					.custom<CostFunction>((value) => typeof value === "function")
+					.optional(),
 			}),
 		)
 		.optional(),
@@ -181,9 +186,6 @@ export const barnacleServiceDefinition = defineService({
 		),
 		registerAlias: define((input: AliasInput, svc) =>
 			registerAlias(svc, input),
-		),
-		backfillCacheUsage: define(async (_: undefined, svc) =>
-			backfillCacheUsage(svc),
 		),
 		/**
 		 * Deletes traces (with their observations and scores) that started
@@ -337,14 +339,6 @@ export function createBarnacle(options: BarnacleArgs) {
 		 */
 		registerAlias: (input: AliasInput) =>
 			service.serviceMethods.registerAlias(input),
-		/**
-		 * Splits cached input tokens out of observations stored before Barnacle
-		 * read cache usage, and calculates their cost again with `modelPrices`.
-		 * A cost that the SDK sent stays as it is. Safe to run more than once.
-		 * Returns the number of observations that changed.
-		 */
-		backfillCacheUsage: () =>
-			service.serviceMethods.backfillCacheUsage(undefined),
 		ingestion: {
 			/**
 			 * Writes buffered spans (`buffer` mode) or queued spans (`queue` mode)

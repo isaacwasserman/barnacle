@@ -14,8 +14,8 @@ import {
 	type ObservationRow,
 	type TraceRow,
 } from "./types.js";
+import { usageSchema } from "./usage.js";
 
-const usageSchema = z.record(z.string(), z.number());
 const levelSchema = z.enum(LEVELS);
 
 export const traceSummarySchema = z.object({

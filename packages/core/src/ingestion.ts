@@ -148,7 +148,7 @@ export async function processQueueBatch(svc: SvcCtx): Promise<number> {
 		return await svc.db.transaction().execute(async (trx) => {
 			const rows = await claimQueueRows(svc, trx, QUEUE_BATCH_ROWS);
 			const spans = rows.flatMap((row) => spansOf(svc, row));
-			if (spans.length) await writeSpans(trx, svc.dialect, spans, svc.config);
+			if (spans.length) await writeSpans(trx, svc, spans);
 			return rows.length;
 		});
 	} catch (error) {
@@ -160,8 +160,7 @@ export async function processQueueBatch(svc: SvcCtx): Promise<number> {
 		try {
 			const done = await svc.db.transaction().execute(async (trx) => {
 				[claimed] = await claimQueueRows(svc, trx, 1);
-				if (claimed)
-					await writeSpans(trx, svc.dialect, spansOf(svc, claimed), svc.config);
+				if (claimed) await writeSpans(trx, svc, spansOf(svc, claimed));
 				return claimed !== undefined;
 			});
 			if (!done) break;

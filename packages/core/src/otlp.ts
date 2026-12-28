@@ -322,38 +322,25 @@ const CACHE_WRITE_ATTRIBUTES = [
 	"llm.token_count.prompt_details.cache_write",
 ];
 
-/**
- * The cache counts of a span. `get` returns the first attribute of `keys` that
- * is set. Anthropic's TTL split comes from the AI SDK's provider metadata.
- */
-export function cacheCounts(
-	get: (...keys: string[]) => unknown,
-	providerMetadata: unknown,
-): CacheCounts {
-	const anthropic = asRecord(asRecord(providerMetadata)?.anthropic);
-	const ttl = asRecord(asRecord(anthropic?.usage)?.cache_creation);
+/** Anthropic's TTL split comes from the AI SDK's provider metadata. */
+function cacheCounts(attrs: Attributes): CacheCounts {
+	const metadata = asRecord(attrs.peek("ai.response.providerMetadata"));
+	const usage = asRecord(asRecord(metadata?.anthropic)?.usage);
+	const ttl = asRecord(usage?.cache_creation);
 	return {
-		read: asNumber(get(...CACHE_READ_ATTRIBUTES)),
-		write: asNumber(get(...CACHE_WRITE_ATTRIBUTES)),
+		read: asNumber(attrs.get(...CACHE_READ_ATTRIBUTES)),
+		write: asNumber(attrs.get(...CACHE_WRITE_ATTRIBUTES)),
 		write5m: asNumber(ttl?.ephemeral_5m_input_tokens),
 		write1h: asNumber(ttl?.ephemeral_1h_input_tokens),
 	};
 }
-
-export const PROVIDER_METADATA_ATTRIBUTE = "ai.response.providerMetadata";
 
 function resolveUsage(attrs: Attributes): UsageDetails | undefined {
 	const usage =
 		toUsage(attrs.get("langfuse.observation.usage_details")) ??
 		instrumentationUsage(attrs);
 	if (!usage) return undefined;
-	return splitCache(
-		usage,
-		cacheCounts(
-			(...keys) => attrs.get(...keys),
-			attrs.peek(PROVIDER_METADATA_ATTRIBUTE),
-		),
-	);
+	return splitCache(usage, cacheCounts(attrs));
 }
 
 function instrumentationUsage(attrs: Attributes): UsageDetails | undefined {

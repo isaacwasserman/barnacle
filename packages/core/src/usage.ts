@@ -1,6 +1,9 @@
-import type { ModelPrice } from "./types.js";
+import { z } from "zod";
+import type { ObservationInput } from "./otlp.js";
+import type { CostCall, ModelPrice, SvcCtx } from "./types.js";
 
-export type UsageDetails = Record<string, number>;
+export const usageSchema = z.record(z.string(), z.number());
+export type UsageDetails = z.infer<typeof usageSchema>;
 
 /**
  * Usage types that Barnacle prices, and the usage keys that SDKs send for each.
@@ -26,46 +29,55 @@ const USAGE_TYPES = {
 	],
 } as const;
 
-type UsageType = keyof typeof USAGE_TYPES;
+/** Cache writes, with an optional TTL such as `input_cache_creation_5m`. */
+const CACHE_WRITE = /^input_cache_creation(?:_(\d+)([smh]))?$/;
+const TTL_UNIT_SECONDS = { s: 1, m: 60, h: 3600 };
 
-/** The type whose price a type uses when it has no price of its own. */
-const FALLBACK: Partial<Record<UsageType, UsageType>> = {
-	input_cache_read: "input",
-	input_cache_creation: "input",
-	input_cache_creation_5m: "input_cache_creation",
-	input_cache_creation_1h: "input_cache_creation",
-};
-
-const CACHE_WRITE_TYPES = [
-	"input_cache_creation",
-	"input_cache_creation_5m",
-	"input_cache_creation_1h",
-] as const;
-const INPUT_TYPES = [
-	"input",
-	"input_cache_read",
-	...CACHE_WRITE_TYPES,
-] as const;
+const isCacheType = (type: string) =>
+	type === "input_cache_read" || CACHE_WRITE.test(type);
 
 /** Usage keys of cache reads and of cache writes, all aliases included. */
 export const CACHE_READ_KEYS: readonly string[] = USAGE_TYPES.input_cache_read;
-export const CACHE_WRITE_KEYS: readonly (readonly string[])[] =
-	CACHE_WRITE_TYPES.map((type) => USAGE_TYPES[type]);
+export const CACHE_WRITE_KEYS: readonly (readonly string[])[] = [
+	USAGE_TYPES.input_cache_creation,
+	USAGE_TYPES.input_cache_creation_5m,
+	USAGE_TYPES.input_cache_creation_1h,
+];
 
-const ALIASES = new Set<string>(Object.values(USAGE_TYPES).flat());
+const TYPE_OF_KEY = new Map(
+	Object.entries(USAGE_TYPES).flatMap(([type, keys]) =>
+		keys.map((key): [string, { type: string; keys: readonly string[] }] => [
+			key,
+			{ type, keys },
+		]),
+	),
+);
 const TOTAL_KEYS = ["total", "total_tokens", "totalTokens"];
 
 function pick(
-	record: Record<string, number> | undefined,
+	record: Record<string, number>,
 	keys: readonly string[],
 ): number | undefined {
-	if (!record) return undefined;
 	for (const key of keys) if (record[key] !== undefined) return record[key];
 	return undefined;
 }
 
-const amount = (usage: UsageDetails, type: UsageType) =>
-	pick(usage, USAGE_TYPES[type]) ?? 0;
+/**
+ * A usage or price map with each alias under its canonical name. Totals are
+ * left out, and other keys stay as they are.
+ */
+function canonical(
+	record: Record<string, number> = {},
+): Record<string, number> {
+	const out: Record<string, number> = {};
+	for (const key in record) {
+		const known = TYPE_OF_KEY.get(key);
+		const value = known ? pick(record, known.keys) : record[key];
+		if (value !== undefined && !TOTAL_KEYS.includes(key))
+			out[known?.type ?? key] = value;
+	}
+	return out;
+}
 
 type Tokens = {
 	inputTokens: number;
@@ -76,8 +88,11 @@ type Tokens = {
 /** Token totals of a usage. The input total includes the cached input tokens. */
 export function tokensOf(usage: UsageDetails | null): Tokens {
 	if (!usage) return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-	const input = INPUT_TYPES.reduce((sum, type) => sum + amount(usage, type), 0);
-	const output = amount(usage, "output");
+	const byType = canonical(usage);
+	let input = 0;
+	for (const type in byType)
+		if (type === "input" || isCacheType(type)) input += byType[type] ?? 0;
+	const output = byType.output ?? 0;
 	const total = pick(usage, TOTAL_KEYS) ?? input + output;
 	return {
 		inputTokens: Math.round(input),
@@ -108,10 +123,7 @@ export function splitCache(
 	const write = Math.max(cache.write ?? 0, byTtl);
 	const read = cache.read ?? 0;
 	if (!read && !write) return usage;
-	const hasCacheKeys = INPUT_TYPES.some(
-		(type) => type !== "input" && pick(usage, USAGE_TYPES[type]) !== undefined,
-	);
-	if (hasCacheKeys) return usage;
+	if (Object.keys(canonical(usage)).some(isCacheType)) return usage;
 	const inputKey = USAGE_TYPES.input.find((key) => usage[key] !== undefined);
 	if (!inputKey) return usage;
 	const out = { ...usage };
@@ -133,64 +145,106 @@ export function findPrice(
 	);
 }
 
-/**
- * The price of one token of `type`, from `prices` under any of its keys. A
- * cache type without a price costs the same as uncached input.
- */
-export function priceOf(
-	price: ModelPrice,
-	type: UsageType,
-): number | undefined {
-	const fromMap = pick(price.prices, USAGE_TYPES[type]);
-	if (fromMap !== undefined) return fromMap;
-	if (type === "input") return price.inputPerToken;
-	if (type === "output") return price.outputPerToken;
-	const fallback = FALLBACK[type];
-	return fallback && priceOf(price, fallback);
-}
+const ratesOf = (price: ModelPrice): Record<string, number> => ({
+	...(price.inputPerToken !== undefined && { input: price.inputPerToken }),
+	...(price.outputPerToken !== undefined && { output: price.outputPerToken }),
+	...canonical(price.prices),
+});
 
 const round = (n: number) => Number(n.toFixed(12));
 
 /**
- * The SDK's cost when it sent one, else a cost from the configured prices.
- * Other usage keys without a price get no cost.
+ * The cost of each usage type, from a USD price per unit. A cache write with a
+ * TTL but no price uses the `input_cache_creation` price, and a cache type
+ * without a price uses the `input` price. Other keys without a price get no cost.
+ */
+export function priceUsage(
+	usage: Record<string, number>,
+	prices: Record<string, number>,
+): Record<string, number> {
+	const rates = canonical(prices);
+	const details: Record<string, number> = {};
+	const counts = { input: 0, output: 0, ...canonical(usage) };
+	for (const [type, count] of Object.entries(counts)) {
+		const rate =
+			rates[type] ??
+			(CACHE_WRITE.test(type) ? rates.input_cache_creation : undefined) ??
+			(isCacheType(type) ? rates.input : undefined);
+		if (rate !== undefined) details[type] = round(count * rate);
+	}
+	return details;
+}
+
+/**
+ * The USD price of one uncached input or output token, as text. A `cost`
+ * function has no fixed price, so its price is the stored cost per token.
+ */
+export function unitPriceText(
+	price: ModelPrice | undefined,
+	type: "input" | "output",
+	usage: UsageDetails | null,
+	cost: UsageDetails | null,
+): string | null {
+	if (!price) return null;
+	if (!price.cost) return ratesOf(price)[type]?.toString() ?? null;
+	const count = canonical(usage ?? {})[type];
+	const total = cost?.[type];
+	return count && total !== undefined ? String(round(total / count)) : null;
+}
+
+const totalOf = (details: UsageDetails) =>
+	details.total ?? Object.values(details).reduce((sum, v) => sum + v, 0);
+
+/**
+ * The SDK's cost when it sent one, else a cost from the configured prices. A
+ * `cost` function that fails is logged and gives no cost, so the span is kept.
  */
 export function costOf(
-	model: string | null,
-	sent: UsageDetails | null,
-	usage: UsageDetails | null,
+	observation: ObservationInput,
 	prices: ModelPrice[] | undefined,
+	logger: Pick<SvcCtx["logger"], "error">,
 ): { details: UsageDetails | null; total: number | null } {
-	if (sent) {
-		const total =
-			sent.total ?? Object.entries(sent).reduce((sum, [, v]) => sum + v, 0);
-		return { details: sent, total };
+	const { model, usageDetails, costDetails, modelParameters, metadata } =
+		observation;
+	if (costDetails) return { details: costDetails, total: totalOf(costDetails) };
+	const price = model ? findPrice(prices, model) : undefined;
+	let details: UsageDetails | null = null;
+	if (model && usageDetails && price) {
+		const { totalTokens, ...tokens } = tokensOf(usageDetails);
+		if (price.cost) {
+			const usage = canonical(usageDetails);
+			const cacheWrites = Object.entries(usage).flatMap(([type, tokens]) => {
+				const match = CACHE_WRITE.exec(type);
+				if (!match) return [];
+				const unit = match[2] as keyof typeof TTL_UNIT_SECONDS | undefined;
+				const ttlSeconds = unit
+					? Number(match[1]) * TTL_UNIT_SECONDS[unit]
+					: null;
+				return [{ tokens, ttlSeconds }];
+			});
+			const { startTime, endTime } = observation;
+			try {
+				details = usageSchema.nullable().parse(
+					price.cost({
+						model,
+						usage,
+						...tokens,
+						cacheWrites,
+						modelParameters,
+						metadata,
+						startTime,
+						endTime,
+					}),
+				);
+			} catch (error) {
+				logger.error(`the cost function for model ${model} failed`, error);
+			}
+		} else if (totalTokens) {
+			details = priceUsage(usageDetails, ratesOf(price));
+		}
 	}
-	if (!model || !usage || !tokensOf(usage).totalTokens) {
-		return { details: null, total: null };
-	}
-	const price = findPrice(prices, model);
-	if (!price) return { details: null, total: null };
-	const details: UsageDetails = {};
-	for (const type of Object.keys(USAGE_TYPES) as UsageType[]) {
-		const perToken = priceOf(price, type);
-		const tokens = pick(usage, USAGE_TYPES[type]);
-		if (
-			perToken !== undefined &&
-			(tokens !== undefined || type === "input" || type === "output")
-		)
-			details[type] = round((tokens ?? 0) * perToken);
-	}
-	for (const [key, tokens] of Object.entries(usage)) {
-		const perToken = price.prices?.[key];
-		if (
-			perToken !== undefined &&
-			!ALIASES.has(key) &&
-			!TOTAL_KEYS.includes(key)
-		)
-			details[key] = round(tokens * perToken);
-	}
-	const total = round(Object.values(details).reduce((sum, v) => sum + v, 0));
+	if (!details) return { details: null, total: null };
+	const total = round(totalOf(details));
 	return { details: { ...details, total }, total };
 }
 

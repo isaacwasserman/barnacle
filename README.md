@@ -589,11 +589,42 @@ To price them, give `prices` per usage type. Keys are the same as in Langfuse mo
 ```ts
 modelPrices: [{
   match: /^claude-sonnet-5-5/,
-  prices: { input: 3e-6, output: 1.5e-5, input_cache_read: 3e-7, input_cache_creation: 3.75e-6, input_cache_creation_1h: 6e-6 },
+  prices: { input: 2e-6, output: 1e-5, input_cache_read: 1e-7, input_cache_creation: 2.5e-6, input_cache_creation_1h: 4e-6 },
 }],
 ```
 
-Observations stored before this change kept the cache attributes in their metadata. Run `await barnacle.backfillCacheUsage()` once to split and price them. A cost that the SDK sent stays as it is.
+A cache write can have any TTL in seconds, minutes, or hours: an SDK that sends the usage key `input_cache_creation_330s` gets its tokens counted as input and priced the same way. The `cacheWriteTokens` measure counts only the 5-minute, 1-hour, and general types.
+
+## Cost functions
+
+When a price per token is not enough, give a `cost` function in place of `prices`. For example, Claude Haiku 5.5 costs more when the prompt has more than 100,000 tokens, cached tokens included:
+
+```ts
+import { priceUsage } from "@barnacle/core";
+
+modelPrices: [{
+  match: /^claude-haiku-5-5/,
+  cost: ({ usage, inputTokens }) => {
+    const input = inputTokens > 100_000 ? 5e-7 : 1e-7;
+    return priceUsage(usage, {
+      input,
+      output: input * 5,
+      input_cache_read: input * 0.1,
+      input_cache_creation: input * 1.25,
+      input_cache_creation_1h: input * 2,
+    });
+  },
+}],
+```
+
+The function gets one observation: `model`, `usage`, `inputTokens` (cache reads and writes included), `outputTokens`, `cacheWrites` (`{ tokens, ttlSeconds }[]`, with `ttlSeconds: null` when the SDK does not send the TTL), `modelParameters`, `metadata`, `startTime`, and `endTime`. The keys of `usage` are the canonical names, such as `input` and `input_cache_read`, also when the SDK sends an alias. Span attributes that Barnacle does not use are in `metadata.attributes`.
+
+It returns USD per line item, or `null` for no cost. The total is the sum of the items, unless you return a `total`. Items that start with `input` or `output` also count in the input or output cost. `priceUsage(usage, prices)` returns the items for a price map, with the same fallbacks as `prices`.
+
+- Barnacle calls the function only for an observation that has a model and usage, and no cost from the SDK.
+- The function must be synchronous and deterministic, because Barnacle can price an observation more than once.
+- If it throws or returns a value that is not a number, Barnacle logs the error and stores the observation without a cost.
+- `inputPrice` and `outputPrice` in the read API are then the stored cost per token.
 
 ## Notes
 

@@ -762,88 +762,23 @@ test("deleteTracesBefore removes old traces and their observations", async () =>
 	expect(body.data.map((t: any) => t.id)).toEqual([T3]);
 });
 
-test("backfillCacheUsage splits and prices cached tokens of stored observations", async () => {
-	const { service, inner } = createTestService({
+test("a cost function prices ingested spans", async () => {
+	const { handler } = await seeded({
 		modelPrices: [
 			{
-				match: /^claude-sonnet/,
-				prices: {
-					input: 3e-6,
-					output: 1.5e-5,
-					input_cache_read: 3e-7,
-					input_cache_creation: 3.75e-6,
-				},
+				match: /^gpt-4o/,
+				cost: ({ usage }) => ({ input: (usage.input ?? 0) * 1e-3, fee: 0.5 }),
 			},
 		],
 	});
-	const generation = (spanId: string, cost?: string) =>
-		span({
-			traceId: T1,
-			spanId,
-			name: "chat",
-			startMs: 0,
-			endMs: 10,
-			attributes: {
-				"gen_ai.request.model": "claude-sonnet-5-5",
-				"gen_ai.usage.input_tokens": 1000,
-				"gen_ai.usage.output_tokens": 10,
-				...(cost ? { "langfuse.observation.cost_details": cost } : {}),
-			},
-		});
-	await ingest(
-		service.createHandler({ basePath: MOUNT }),
-		exportRequest([
-			generation("1000000000000001"),
-			generation("1000000000000002", '{"total":0.5}'),
-		]),
-	);
-	// Rows stored before Barnacle read cache attributes kept them in metadata.
-	inner.prepare("update barnacle_observations set metadata = ?").run(
-		JSON.stringify({
-			attributes: {
-				"gen_ai.usage.cache_read.input_tokens": 800,
-				"gen_ai.usage.cache_creation.input_tokens": 100,
-			},
-		}),
-	);
-	const traceCost = () =>
-		(
-			inner
-				.prepare("select total_cost from barnacle_traces where id = ?")
-				.get(T1) as { total_cost: number }
-		).total_cost;
-	expect(traceCost()).toBeCloseTo(0.00315 + 0.5, 10);
-
-	expect(await service.backfillCacheUsage()).toBe(2);
-	const rows = inner
-		.prepare(
-			"select id, usage_details, total_cost, input_tokens from barnacle_observations order by id",
-		)
-		.all() as {
-		usage_details: string;
-		total_cost: number;
-		input_tokens: number;
-	}[];
-	expect(rows.map((row) => JSON.parse(row.usage_details))).toEqual([
-		{
-			input: 100,
-			output: 10,
-			input_cache_read: 800,
-			input_cache_creation: 100,
-		},
-		{
-			input: 100,
-			output: 10,
-			input_cache_read: 800,
-			input_cache_creation: 100,
-		},
-	]);
-	expect(rows.map((row) => row.input_tokens)).toEqual([1000, 1000]);
-	expect(rows[0]?.total_cost).toBeCloseTo(0.001065, 10);
-	expect(rows[1]?.total_cost).toBe(0.5);
-	expect(traceCost()).toBeCloseTo(0.001065 + 0.5, 10);
-
-	expect(await service.backfillCacheUsage()).toBe(0);
+	const path = "/api/public/v2/observations?type=GENERATION&fields=core,usage";
+	const { body } = await read(handler, path, "key");
+	expect(body.data[0]).toMatchObject({
+		costDetails: { input: 0.1, fee: 0.5, total: 0.6 },
+		totalCost: 0.6,
+		inputPrice: "0.001",
+		outputPrice: null,
+	});
 });
 
 test("the SQLite migration matches the schema", () => {
