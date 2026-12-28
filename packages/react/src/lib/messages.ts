@@ -1,5 +1,7 @@
 export type MessagePart =
 	| { kind: "text"; text: string }
+	/** Model thinking. The text is empty when the provider keeps it hidden or encrypted. */
+	| { kind: "reasoning"; text: string }
 	| { kind: "call"; id?: string; name: string; args: unknown }
 	| {
 			kind: "result";
@@ -27,6 +29,8 @@ const HANDLED = new Set([
 	"tool_calls",
 	"tool_call_id",
 	"finish_reason",
+	"reasoning",
+	"reasoning_content",
 ]);
 
 function isRecord(value: unknown): value is Raw {
@@ -71,6 +75,10 @@ function textOf(value: unknown): unknown {
 	return value;
 }
 
+function reasoning(text: unknown): MessagePart {
+	return { kind: "reasoning", text: typeof text === "string" ? text : "" };
+}
+
 function result(
 	callId: unknown,
 	name: unknown,
@@ -91,6 +99,12 @@ function toPart(raw: unknown): MessagePart {
 	if (typeof raw === "string") return { kind: "text", text: raw };
 	if (!isRecord(raw)) return { kind: "data", value: raw };
 	switch (raw.type) {
+		case "reasoning":
+			return reasoning(raw.text ?? raw.content ?? textOf(raw.summary));
+		case "thinking":
+			return reasoning(raw.thinking);
+		case "redacted_thinking":
+			return reasoning("");
 		case "tool_call":
 			return call(raw.id, raw.name, raw.arguments);
 		case "tool-call":
@@ -121,6 +135,8 @@ function normalize(raw: Raw): ChatMessage {
 	const role = raw.role as string;
 	let parts: MessagePart[] = [];
 	const { content } = raw;
+	const thought = raw.reasoning_content ?? raw.reasoning;
+	if (typeof thought === "string") parts.push(reasoning(thought));
 	if (typeof content === "string") {
 		if (content) parts.push({ kind: "text", text: content });
 	} else if (Array.isArray(content)) parts.push(...content.map(toPart));

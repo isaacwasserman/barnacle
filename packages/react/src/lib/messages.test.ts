@@ -115,3 +115,41 @@ test("reads OpenTelemetry, OpenAI, Anthropic, and AI SDK tool definitions", () =
 	]);
 	expect(extractTools([{ role: "user", content: "x" }])).toBeNull();
 });
+
+test("reads reasoning in each shape, with empty text when it is hidden", () => {
+	const messages = extractMessages([
+		{
+			role: "assistant",
+			parts: [
+				{ type: "reasoning", content: "" },
+				{ type: "reasoning", content: "Check the log first." },
+			],
+		},
+		{
+			role: "assistant",
+			content: [
+				{ type: "thinking", thinking: "Two callers.", signature: "s" },
+				{ type: "redacted_thinking", data: "x" },
+				{ type: "reasoning", text: "", providerOptions: {} },
+				{ type: "reasoning", summary: [{ type: "summary_text", text: "Sum" }] },
+			],
+		},
+		{ role: "assistant", content: "Done.", reasoning_content: "Short." },
+	]);
+	const reasoning = (text: string) => ({ kind: "reasoning" as const, text });
+	expect(messages?.[0]?.parts).toEqual([
+		reasoning(""),
+		reasoning("Check the log first."),
+	]);
+	expect(messages?.[1]?.parts).toEqual([
+		reasoning("Two callers."),
+		reasoning(""),
+		reasoning(""),
+		reasoning("Sum"),
+	]);
+	expect(messages?.[2]?.parts).toEqual([
+		reasoning("Short."),
+		{ kind: "text", text: "Done." },
+	]);
+	expect(messages?.[2]?.extra).toBeNull();
+});
