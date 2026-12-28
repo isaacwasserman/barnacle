@@ -80,10 +80,10 @@ export function Spectrum({ days: data }: { days: Day[] }) {
 					</div>
 				))}
 			</div>
-			<div className="flex items-baseline justify-between gap-4 font-mono">
+			<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 font-mono whitespace-nowrap">
 				<span className="text-dim text-tick">{days[0]?.label}</span>
 				{shown ? (
-					<span className="flex gap-4 text-meta">
+					<span className="flex justify-center gap-4 text-meta max-sm:order-last max-sm:w-full">
 						<span>{shown.label}</span>
 						<span className="text-volume">
 							{formatNumber(shown.traces)} traces
