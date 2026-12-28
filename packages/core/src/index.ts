@@ -9,7 +9,6 @@ import { oauthServer } from "futonic/oauth";
 import { z } from "zod";
 import { type AliasInput, registerAlias } from "./aliases.js";
 import { canRead } from "./auth.js";
-import { backfillCacheUsage } from "./backfill.js";
 import { createBarnacleEndpoints } from "./endpoints/index.js";
 import {
 	type DrainOptions,
@@ -188,9 +187,6 @@ export const barnacleServiceDefinition = defineService({
 		registerAlias: define((input: AliasInput, svc) =>
 			registerAlias(svc, input),
 		),
-		backfillCacheUsage: define(async (_: undefined, svc) =>
-			backfillCacheUsage(svc),
-		),
 		/**
 		 * Deletes traces (with their observations and scores) that started
 		 * before `before`, and session scores older than `before`.
@@ -343,14 +339,6 @@ export function createBarnacle(options: BarnacleArgs) {
 		 */
 		registerAlias: (input: AliasInput) =>
 			service.serviceMethods.registerAlias(input),
-		/**
-		 * Splits cached input tokens out of observations stored before Barnacle
-		 * read cache usage, and calculates their cost again with `modelPrices`.
-		 * A cost that the SDK sent stays as it is. Safe to run more than once.
-		 * Returns the number of observations that changed.
-		 */
-		backfillCacheUsage: () =>
-			service.serviceMethods.backfillCacheUsage(undefined),
 		ingestion: {
 			/**
 			 * Writes buffered spans (`buffer` mode) or queued spans (`queue` mode)

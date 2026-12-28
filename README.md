@@ -595,8 +595,6 @@ modelPrices: [{
 
 A cache write can have any TTL in seconds, minutes, or hours: an SDK that sends the usage key `input_cache_creation_330s` gets its tokens counted as input and priced the same way. The `cacheWriteTokens` measure counts only the 5-minute, 1-hour, and general types.
 
-Observations stored before this change kept the cache attributes in their metadata. Run `await barnacle.backfillCacheUsage()` once to split and price them. A cost that the SDK sent stays as it is.
-
 ## Cost functions
 
 When a price per token is not enough, give a `cost` function in place of `prices`. For example, Claude Haiku 5.5 costs more when the prompt has more than 100,000 tokens, cached tokens included:
