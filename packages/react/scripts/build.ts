@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { scopeCss, unscopedRules } from "./scope-css.ts";
 
 const FONTS = [
 	"sixtyfour/files/sixtyfour-latin-400-normal.woff2",
@@ -16,6 +17,13 @@ await $`rm -rf dist`;
 await $`bunx tsup`;
 await $`bunx tsc --project tsconfig.build.json`;
 await $`bunx @tailwindcss/cli -i src/styles.css -o dist/styles.css --minify`;
+const styles = scopeCss(await Bun.file("dist/styles.css").text());
+const leaks = unscopedRules(styles);
+if (leaks.length)
+	throw new Error(
+		`dist/styles.css has rules outside .barnacle-hw:\n${leaks.join("\n")}`,
+	);
+await Bun.write("dist/styles.css", styles);
 await $`mkdir -p dist/fonts`;
 for (const file of FONTS) await $`cp ${fontPath(file)} dist/fonts/`;
 await $`cp ${fontPath("sixtyfour/LICENSE")} dist/fonts/LICENSE-sixtyfour`;

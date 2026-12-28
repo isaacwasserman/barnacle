@@ -14,6 +14,8 @@ import { z } from "zod";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Step = {
+	/** Thinking before the step. An empty string is thinking that the provider does not show, as with Anthropic's omitted display. */
+	reasoning?: string;
 	text?: string;
 	calls?: { name: string; input: Record<string, unknown> }[];
 	firstChunkMs: number;
@@ -30,6 +32,7 @@ const TURNS: { user: string; steps: Step[] }[] = [
 		user: "CI on main has been red since this morning. `cart.test.ts` fails. Can you find out why?",
 		steps: [
 			{
+				reasoning: "",
 				text: "I'll look at the failing check first.",
 				calls: [{ name: "getCheckRuns", input: { ref: "main", limit: 2 } }],
 				firstChunkMs: 420,
@@ -72,6 +75,8 @@ const TURNS: { user: string; steps: Step[] }[] = [
 				streamMs: 120,
 			},
 			{
+				reasoning:
+					"Banker's rounding is only a requirement for invoices. The smallest change is an option on `roundMoney` with half-up as the default, so that the other callers stay the same.",
 				text: "Three callers use `roundMoney`. Only `invoice/totals.ts` needs banker's rounding, so I'll add a `mode` option with half-up as the default.",
 				calls: [
 					{
@@ -315,6 +320,27 @@ function streamChunks(step: Step, inputTokens: number) {
 		groups.push(words.slice(i, i + 3).join(""));
 	const chunks = [
 		{ type: "stream-start" as const, warnings: [] },
+		...(step.reasoning === undefined
+			? []
+			: [
+					{ type: "reasoning-start" as const, id: "r" },
+					...(step.reasoning
+						? [
+								{
+									type: "reasoning-delta" as const,
+									id: "r",
+									delta: step.reasoning,
+								},
+							]
+						: []),
+					{
+						type: "reasoning-end" as const,
+						id: "r",
+						providerMetadata: {
+							anthropic: { signature: `sig_${"x".repeat(48)}` },
+						},
+					},
+				]),
 		...(step.text
 			? [
 					{ type: "text-start" as const, id: "t" },

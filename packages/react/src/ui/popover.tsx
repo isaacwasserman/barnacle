@@ -1,7 +1,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.js";
-import { HardwareRoot, useHardwareTheme } from "./root.js";
+import { HardwareLayer, HardwareRoot, useHardwareTheme } from "./root.js";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -26,21 +26,23 @@ export function PopoverContent({
 	const theme = useHardwareTheme();
 	return (
 		<PopoverPrimitive.Portal>
-			<PopoverPrimitive.Content
-				data-slot="popover-content"
-				className={cn("hw-popover z-50", className)}
-				align={align}
-				sideOffset={sideOffset}
-				collisionPadding={collisionPadding}
-				{...props}
-			>
-				<HardwareRoot
-					theme={theme}
-					className={cn("hw-face hw-preview", bodyClassName)}
+			<HardwareLayer>
+				<PopoverPrimitive.Content
+					data-slot="popover-content"
+					className={cn("hw-popover z-50", className)}
+					align={align}
+					sideOffset={sideOffset}
+					collisionPadding={collisionPadding}
+					{...props}
 				>
-					{children}
-				</HardwareRoot>
-			</PopoverPrimitive.Content>
+					<HardwareRoot
+						theme={theme}
+						className={cn("hw-face hw-preview", bodyClassName)}
+					>
+						{children}
+					</HardwareRoot>
+				</PopoverPrimitive.Content>
+			</HardwareLayer>
 		</PopoverPrimitive.Portal>
 	);
 }

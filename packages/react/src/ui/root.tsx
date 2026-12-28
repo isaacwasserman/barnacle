@@ -50,3 +50,16 @@ export function HardwareRoot({
 		</ThemeContext.Provider>
 	);
 }
+
+/**
+ * A `.barnacle-hw` box for content that a React portal moves out of the
+ * portal's root, so that the scoped stylesheet still applies to it. It draws
+ * no box.
+ */
+export function HardwareLayer({ children }: { children: ReactNode }) {
+	return (
+		<div data-slot="hardware-layer" className="barnacle-hw hw-layer">
+			{children}
+		</div>
+	);
+}

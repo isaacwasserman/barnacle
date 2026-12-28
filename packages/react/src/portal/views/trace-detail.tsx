@@ -235,7 +235,7 @@ export function Arrangement({
 	let pulled = 0;
 	return (
 		<Screen
-			title="Timeline"
+			title={compact ? undefined : "Timeline"}
 			meta={
 				compact ? undefined : (
 					<span className="flex items-center gap-2">

@@ -20,7 +20,7 @@ import { PresetBrowser } from "./preset-browser.js";
 import { Readout, segCost, segCount, segDuration } from "./readout.js";
 import { Resizer, useStoredWidth } from "./resizer.js";
 import { HardwareRoot } from "./root.js";
-import { Screen } from "./screen.js";
+import { Screen, ScreenGroup } from "./screen.js";
 import { GlassInput, SearchField } from "./search-field.js";
 import { SegmentedTabs } from "./segmented-tabs.js";
 import { SignalState } from "./signal-state.js";
@@ -458,6 +458,17 @@ export function DesignSystemCatalog() {
 									</TableBody>
 								</Table>
 							</TableScreen>
+						</Example>
+						<Example name="ScreenGroup + Screen title">
+							<ScreenGroup className="w-full">
+								<Screen bodyClassName="grid grid-cols-2 gap-x-6 p-3">
+									<Field label="Traces">12</Field>
+									<Field label="Errors">0</Field>
+								</Screen>
+								<Screen title="Conversation" bodyClassName="p-3">
+									<span className="text-body">coding-agent</span>
+								</Screen>
+							</ScreenGroup>
 						</Example>
 						<Example name="Screen title meta + Field">
 							<Screen

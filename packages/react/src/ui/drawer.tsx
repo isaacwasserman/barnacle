@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.js";
-import { HardwareRoot, useHardwareTheme } from "./root.js";
+import { HardwareLayer, HardwareRoot, useHardwareTheme } from "./root.js";
 
 export const Drawer = DialogPrimitive.Root;
 export const DrawerClose = DialogPrimitive.Close;
@@ -24,23 +24,25 @@ export function DrawerContent({
 	const theme = useHardwareTheme();
 	return (
 		<DialogPrimitive.Portal>
-			<DialogPrimitive.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
-			<DialogPrimitive.Content
-				data-slot="drawer-content"
-				className={cn("hw-drawer fixed inset-x-0 bottom-0 z-50", className)}
-				aria-describedby={undefined}
-				{...props}
-			>
-				<DialogPrimitive.Title className="sr-only">
-					{title}
-				</DialogPrimitive.Title>
-				<HardwareRoot
-					theme={theme}
-					className={cn("hw-face hw-preview", bodyClassName)}
+			<HardwareLayer>
+				<DialogPrimitive.Overlay className="hw-drawer-overlay fixed inset-0 z-50" />
+				<DialogPrimitive.Content
+					data-slot="drawer-content"
+					className={cn("hw-drawer fixed inset-x-0 bottom-0 z-50", className)}
+					aria-describedby={undefined}
+					{...props}
 				>
-					{children}
-				</HardwareRoot>
-			</DialogPrimitive.Content>
+					<DialogPrimitive.Title className="sr-only">
+						{title}
+					</DialogPrimitive.Title>
+					<HardwareRoot
+						theme={theme}
+						className={cn("hw-face hw-preview", bodyClassName)}
+					>
+						{children}
+					</HardwareRoot>
+				</DialogPrimitive.Content>
+			</HardwareLayer>
 		</DialogPrimitive.Portal>
 	);
 }
