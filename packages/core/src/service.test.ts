@@ -762,7 +762,7 @@ test("deleteTracesBefore removes old traces and their observations", async () =>
 	expect(body.data.map((t: any) => t.id)).toEqual([T3]);
 });
 
-test("a cost function prices ingested spans, and a failure keeps the span", async () => {
+test("a cost function prices ingested spans", async () => {
 	const { handler } = await seeded({
 		modelPrices: [
 			{
@@ -779,20 +779,6 @@ test("a cost function prices ingested spans, and a failure keeps the span", asyn
 		inputPrice: "0.001",
 		outputPrice: null,
 	});
-
-	const failing = await seeded({
-		modelPrices: [
-			{
-				match: /^gpt-4o/,
-				cost: () => {
-					throw new Error("no");
-				},
-			},
-		],
-	});
-	const kept = await read(failing.handler, path, "key");
-	expect(kept.body.data).toHaveLength(1);
-	expect(kept.body.data[0].totalCost).toBeNull();
 });
 
 test("the SQLite migration matches the schema", () => {

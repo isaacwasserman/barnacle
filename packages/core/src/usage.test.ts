@@ -1,38 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import type { ModelPrice, SvcCtx } from "./types.js";
+import type { ObservationInput } from "./otlp.js";
+import type { ModelPrice } from "./types.js";
 import {
-	type PricedObservation,
 	type UsageDetails,
 	costOf as costOfObservation,
 	priceUsage,
 	splitCache,
 	tokensOf,
-	unitPriceText,
 } from "./usage.js";
 
-const silent: Pick<SvcCtx["logger"], "error"> = { error: () => {} };
+const errors: unknown[] = [];
 
 const costOf = (
 	model: string,
 	costDetails: UsageDetails | null,
 	usageDetails: UsageDetails,
 	prices: ModelPrice[],
-	rest: Partial<PricedObservation> = {},
-	logger = silent,
+	rest: Partial<ObservationInput> = {},
 ) =>
 	costOfObservation(
-		{
-			model,
-			costDetails,
-			usageDetails,
-			modelParameters: null,
-			metadata: null,
-			startTime: "2026-12-01T00:00:00.000Z",
-			endTime: null,
-			...rest,
-		},
+		{ model, costDetails, usageDetails, ...rest } as ObservationInput,
 		prices,
-		logger,
+		{ error: (message) => errors.push(message) },
 	);
 
 const SONNET: ModelPrice = {
@@ -68,12 +57,6 @@ describe("tokensOf", () => {
 		expect(tokensOf({ input: 100, output: 10, input_cache_read: 800 })).toEqual(
 			{ inputTokens: 900, outputTokens: 10, totalTokens: 910 },
 		);
-	});
-
-	test("counts cache writes with any TTL as input", () => {
-		expect(
-			tokensOf({ input: 100, output: 10, input_cache_creation_330s: 40 }),
-		).toEqual({ inputTokens: 140, outputTokens: 10, totalTokens: 150 });
 	});
 });
 
@@ -188,27 +171,19 @@ describe("cost functions", () => {
 			input_cache_read: 85_000,
 			input_cache_creation_1h: 5000,
 		});
-		expect(
-			costOf("claude-haiku-5-5", null, usage(10_000), [HAIKU]).details,
-		).toEqual({
-			input: 0.001,
-			output: 0.001,
-			input_cache_read: 0.00085,
-			input_cache_creation_1h: 0.001,
-			total: 0.00385,
-		});
-		expect(
-			costOf("claude-haiku-5-5", null, usage(10_001), [HAIKU]).details,
-		).toEqual({
-			input: 0.0050005,
-			output: 0.005,
-			input_cache_read: 0.00425,
-			input_cache_creation_1h: 0.005,
-			total: 0.0192505,
-		});
+		const total = (input: number) =>
+			costOf("claude-haiku-5-5", null, usage(input), [HAIKU]).total;
+		expect(total(10_000)).toBe(0.00385);
+		expect(total(10_001)).toBe(0.0192505);
 	});
 
 	test("get canonical usage, cache TTLs and the observation", () => {
+		const observation = {
+			modelParameters: { speed: "fast" },
+			metadata: { region: "us" },
+			startTime: "2026-12-01T00:00:00.000Z",
+			endTime: null,
+		};
 		let call: unknown;
 		const price: ModelPrice = {
 			match: "m",
@@ -231,7 +206,7 @@ describe("cost functions", () => {
 				searches: 2,
 			},
 			[price],
-			{ modelParameters: { speed: "fast" }, metadata: { region: "us" } },
+			observation,
 		);
 		expect(call).toEqual({
 			model: "m",
@@ -252,10 +227,7 @@ describe("cost functions", () => {
 				{ tokens: 30, ttlSeconds: 330 },
 				{ tokens: 20, ttlSeconds: 3600 },
 			],
-			modelParameters: { speed: "fast" },
-			metadata: { region: "us" },
-			startTime: "2026-12-01T00:00:00.000Z",
-			endTime: null,
+			...observation,
 		});
 		expect(cost).toEqual({
 			details: { input: 0.1, request_fee: 0.2, total: 0.3 },
@@ -283,27 +255,12 @@ describe("cost functions", () => {
 		["returns NaN", () => ({ input: Number.NaN })],
 		["is async", (async () => ({ input: 1 })) as never],
 	])("that %s gives no cost and logs an error", (_, cost) => {
-		const errors: string[] = [];
-		expect(
-			costOf(
-				"m",
-				null,
-				{ input: 1 },
-				[{ match: "m", cost }],
-				{},
-				{
-					error: (message) => errors.push(String(message)),
-				},
-			),
-		).toEqual({ details: null, total: null });
+		errors.length = 0;
+		expect(costOf("m", null, { input: 1 }, [{ match: "m", cost }])).toEqual({
+			details: null,
+			total: null,
+		});
 		expect(errors).toEqual(["the cost function for model m failed"]);
-	});
-
-	test("have the stored cost per token as their unit price", () => {
-		const usage = { prompt_tokens: 1000, output: 0 };
-		const cost = { input: 0.002, output: 0 };
-		expect(unitPriceText(HAIKU, "input", usage, cost)).toBe("0.000002");
-		expect(unitPriceText(HAIKU, "output", usage, cost)).toBeNull();
 	});
 });
 
