@@ -296,6 +296,8 @@ The portal has its own look: a rack of studio hardware, with brushed-metal panel
 import "@barnacle/react/styles.css";
 ```
 
+Import it from JavaScript, or from a CSS file that Tailwind does not process. If you `@import` it in your Tailwind entry file, `@tailwindcss/postcss` does not correct the font URLs, and the fonts do not load.
+
 The stylesheet is precompiled, so your app does not need Tailwind. All of its rules apply only inside the portal's `.barnacle-hw` root, and it does not change the rest of the page. It includes the portal's fonts (Sixtyfour, Atkinson Hyperlegible Next, Red Hat Mono, DSEG7 Classic, and Doto, each under the SIL Open Font License), so the portal makes no requests to font hosts.
 
 The keys, knobs, and switches get their light and depth from a WebGL2 canvas. A key on a glass display is flat, as a part of the display, and shows its state with a lit fill. Without WebGL2, the portal draws them with CSS only. With `prefers-reduced-motion`, the portal does not animate.
