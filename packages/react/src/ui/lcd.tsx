@@ -15,11 +15,10 @@ export type LcdProps = {
 	className?: string;
 };
 
-/** DSEG7 draws "!" as a blank cell of digit width. */
+/** Right-aligns the value in its cells. Dots and colons share a digit's cell. */
 function segmentText(value: string, cells: number) {
-	const text = value.replace(/ /g, "!");
-	const width = text.replace(/[.:]/g, "").length;
-	return "!".repeat(Math.max(0, cells - width)) + text;
+	const width = value.replace(/[.:]/g, "").length;
+	return " ".repeat(Math.max(0, cells - width)) + value;
 }
 
 /** Advance widths of DSEG7 Classic, in em. A dot takes no width. */
@@ -42,6 +41,25 @@ function fitSize(text: string, size: number) {
 
 function segmentGhost(text: string) {
 	return text.replace(/[^.:]/g, "8");
+}
+
+/**
+ * Draws each run of spaces as an empty box of digit width, because a space in
+ * DSEG7 is narrower than a digit.
+ */
+function segmentCells(text: string) {
+	return text.split(/( +)/).map((run, i) =>
+		run.startsWith(" ") ? (
+			<span
+				// biome-ignore lint/suspicious/noArrayIndexKey: the runs have no identity
+				key={i}
+				className="inline-block"
+				style={{ width: `${(run.length * DIGIT_EM).toFixed(3)}em` }}
+			/>
+		) : (
+			run
+		),
+	);
 }
 
 /** A backlit display: seven-segment digits or dot-matrix text. */
@@ -76,7 +94,7 @@ export function Lcd({
 					</span>
 				) : null}
 				<span className="hw-lcd-text" aria-hidden={label ? true : undefined}>
-					{text}
+					{kind === "seg" ? segmentCells(text) : text}
 				</span>
 			</span>
 		</div>
