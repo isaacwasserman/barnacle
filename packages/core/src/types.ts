@@ -67,7 +67,39 @@ export interface ModelPrice {
 	 * key that the SDK sends. Usage types without a price get no cost.
 	 */
 	prices?: Record<string, number>;
+	/**
+	 * Calculates the cost of one observation, for pricing that a price per
+	 * token cannot express. It replaces the other prices of this entry.
+	 */
+	cost?: CostFunction;
 }
+
+/** The observation that a `CostFunction` prices. */
+export interface CostCall {
+	model: string;
+	/**
+	 * Count per usage type, under the canonical names of `ModelPrice.prices`.
+	 * `input` holds only the uncached input tokens.
+	 */
+	usage: Record<string, number>;
+	/** All input tokens, cache reads and writes included. */
+	inputTokens: number;
+	outputTokens: number;
+	/** Cache writes by TTL. `ttlSeconds` is null when the SDK does not send it. */
+	cacheWrites: { tokens: number; ttlSeconds: number | null }[];
+	modelParameters: Record<string, unknown> | null;
+	/** Includes the span attributes that Barnacle does not use, in `attributes`. */
+	metadata: Record<string, unknown> | null;
+	startTime: string;
+	endTime: string | null;
+}
+
+/**
+ * Returns USD per line item, or null for no cost. The total is the sum of the
+ * items, unless the function returns a `total`. It must be deterministic:
+ * Barnacle can price an observation more than once.
+ */
+export type CostFunction = (call: CostCall) => Record<string, number> | null;
 
 export type BarnacleConfig = {
 	/** The key pair that Langfuse SDKs and API clients use. */

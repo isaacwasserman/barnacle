@@ -49,6 +49,9 @@ async function backfillBatch(
 			"usageDetails",
 			"costDetails",
 			"metadata",
+			"modelParameters",
+			"startTime",
+			"endTime",
 			"totalCost",
 		])
 		.where("id", ">", cursor)
@@ -63,7 +66,8 @@ async function backfillBatch(
 	let changed = 0;
 	for (const row of rows) {
 		const usage = readJsonRecord(dialect, row.usageDetails) as UsageDetails;
-		const attributes = readJsonRecord(dialect, row.metadata)?.attributes as
+		const metadata = readJsonRecord(dialect, row.metadata);
+		const attributes = metadata?.attributes as
 			| Record<string, unknown>
 			| undefined;
 		const split = splitCache(
@@ -77,11 +81,22 @@ async function backfillBatch(
 		if (split === usage) continue;
 
 		const stored = readJsonRecord(dialect, row.costDetails) as UsageDetails;
-		const cost = sameCost(
-			stored,
-			costOf(row.model, null, usage, prices).details,
-		)
-			? costOf(row.model, null, split, prices)
+		const calculate = (usageDetails: UsageDetails) =>
+			costOf(
+				{
+					model: row.model,
+					modelParameters: readJsonRecord(dialect, row.modelParameters),
+					metadata,
+					startTime: row.startTime,
+					endTime: row.endTime,
+					usageDetails,
+					costDetails: null,
+				},
+				prices,
+				svc.logger,
+			);
+		const cost = sameCost(stored, calculate(usage).details)
+			? calculate(split)
 			: { details: stored, total: row.totalCost };
 		await trx
 			.updateTable("observations")

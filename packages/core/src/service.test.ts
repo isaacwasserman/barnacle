@@ -846,6 +846,39 @@ test("backfillCacheUsage splits and prices cached tokens of stored observations"
 	expect(await service.backfillCacheUsage()).toBe(0);
 });
 
+test("a cost function prices ingested spans, and a failure keeps the span", async () => {
+	const { handler } = await seeded({
+		modelPrices: [
+			{
+				match: /^gpt-4o/,
+				cost: ({ usage }) => ({ input: (usage.input ?? 0) * 1e-3, fee: 0.5 }),
+			},
+		],
+	});
+	const path = "/api/public/v2/observations?type=GENERATION&fields=core,usage";
+	const { body } = await read(handler, path, "key");
+	expect(body.data[0]).toMatchObject({
+		costDetails: { input: 0.1, fee: 0.5, total: 0.6 },
+		totalCost: 0.6,
+		inputPrice: "0.001",
+		outputPrice: null,
+	});
+
+	const failing = await seeded({
+		modelPrices: [
+			{
+				match: /^gpt-4o/,
+				cost: () => {
+					throw new Error("no");
+				},
+			},
+		],
+	});
+	const kept = await read(failing.handler, path, "key");
+	expect(kept.body.data).toHaveLength(1);
+	expect(kept.body.data[0].totalCost).toBeNull();
+});
+
 test("the SQLite migration matches the schema", () => {
 	const snake = (s: string) =>
 		s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);

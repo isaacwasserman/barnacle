@@ -14,7 +14,7 @@ import {
 	readStringArray,
 } from "./sql.js";
 import type { BarnacleConfig, Db, ModelPrice } from "./types.js";
-import { findPrice, priceOf } from "./usage.js";
+import { type UsageDetails, findPrice, unitPriceText } from "./usage.js";
 import { OBSERVATION_COLUMNS } from "./views.js";
 
 /** The project id that the read API reports. A Barnacle instance is one project. */
@@ -207,14 +207,6 @@ type Row = Awaited<
 	ReturnType<ReturnType<typeof selectRows>["execute"]>
 >[number];
 
-function priceText(
-	price: ModelPrice | undefined,
-	type: "input" | "output",
-): string | null {
-	const perToken = price && priceOf(price, type);
-	return perToken === undefined ? null : String(perToken);
-}
-
 function toV2(
 	dialect: Dialect,
 	config: BarnacleConfig,
@@ -225,10 +217,15 @@ function toV2(
 	const price = row.model
 		? findPrice(config.modelPrices, row.model)
 		: undefined;
+	const usage = readJsonRecord(
+		dialect,
+		row.usageDetails,
+	) as UsageDetails | null;
+	const cost = readJsonRecord(dialect, row.costDetails) as UsageDetails | null;
 	const out: Record<string, unknown> = {
 		modelId: null,
-		inputPrice: priceText(price, "input"),
-		outputPrice: priceText(price, "output"),
+		inputPrice: unitPriceText(price, "input", usage, cost),
+		outputPrice: unitPriceText(price, "output", usage, cost),
 		totalPrice: null,
 	};
 	if (groups.has("core"))
@@ -275,8 +272,8 @@ function toV2(
 		});
 	if (groups.has("usage"))
 		Object.assign(out, {
-			usageDetails: readJsonRecord(dialect, row.usageDetails) ?? {},
-			costDetails: readJsonRecord(dialect, row.costDetails) ?? {},
+			usageDetails: usage ?? {},
+			costDetails: cost ?? {},
 			totalCost: parseCost(row.totalCost),
 			usagePricingTierName: null,
 		});
