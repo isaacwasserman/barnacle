@@ -1,5 +1,13 @@
 # @barnacle/react
 
+## 0.9.1
+
+### Patch Changes
+
+- 8c59554: Show the hardware UI in the README.
+- Updated dependencies [8c59554]
+  - @barnacle/core@0.9.1
+
 ## 0.9.0
 
 ### Patch Changes
