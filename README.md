@@ -14,10 +14,7 @@ Barnacle is a [futonic](https://github.com/isaacwasserman/futonic) service. It r
 - **User feedback.** Langfuse's scores API (`POST /api/public/scores`, `GET /api/public/v3/scores`, `DELETE /api/public/scores/{id}`) stores feedback on a trace, an observation, or a session. See [User feedback](#user-feedback).
 - **React viewer.** One `<ObservabilityPortal>` component that you mount on a page of your app. It looks like a rack of studio hardware, with its own fonts, and it needs no Tailwind or theme setup in your app.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-dark.png">
-  <img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-light.png" alt="The Barnacle portal: a trace waterfall with the details of one generation">
-</picture>
+<img src="https://github.com/isaacwasserman/barnacle/raw/main/assets/portal-dark.png" alt="The Barnacle portal, drawn as a rack of studio hardware: the tracks of one trace on a timeline, with the details of one generation">
 
 ## Usage
 
@@ -284,7 +281,7 @@ The **Timeline** section (`#/timeline`) shows traces on a time axis. By default 
 
 Before the live window, the timeline shows history: the rows with traces nearest the middle of the view. It reads them again when you pan or zoom past what it has, and live requests stop until you go back to now. The **Rows** counter then counts the rows in that read.
 
-The **Range** knob sits in the filter row of the Overview, Traces, Sessions, and Users sections. The Timeline has no **Range** knob: it has its own time controls. The **Environment** selector shows above the sections only when there are two or more environments.
+The **Range** knob sits in the filter row of the Overview, Traces, Sessions, Users, and Scores sections. The Timeline has no **Range** knob: it has its own time controls. The **Environment** selector shows above the sections only when there are two or more environments.
 
 The portal uses the server's `config.live.transport`: an SSE stream, or a poll each `intervalMs`. A hidden page stops all live requests, and goes on from its cursor when it shows again.
 
