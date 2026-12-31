@@ -22,6 +22,7 @@ import {
 	MOUNT,
 	SQLITE_DDL,
 	basicAuth,
+	createPostgresTestService,
 	createTestService,
 	exportRequest,
 	fakeIdentity,
@@ -312,6 +313,155 @@ describe("ingestion modes", () => {
 	test("startWorker needs queue mode", () => {
 		const { service } = createTestService();
 		expect(() => service.ingestion.startWorker()).toThrow(/queue/);
+	});
+});
+
+describe("JSON keys on Postgres", () => {
+	const usage = {
+		input: 2,
+		output: 170,
+		input_cache_read: 40_000,
+		input_cache_creation: 400,
+	};
+	const cost = {
+		input: 0.000006,
+		output: 0.00255,
+		input_cache_read: 0.012,
+		input_cache_creation: 0.0015,
+		total: 0.016056,
+	};
+	const input = [{ role: "user", tool_calls: [{ call_id: "c1" }] }];
+	const output = { finish_reason: "stop" };
+	const generation = span({
+		traceId: T1,
+		spanId: "1000000000000001",
+		name: "llm",
+		startMs: 0,
+		endMs: 1000,
+		attributes: {
+			"langfuse.observation.type": "generation",
+			"langfuse.observation.model.name": "test-model",
+			"langfuse.observation.model.parameters": '{"max_tokens":500}',
+			"langfuse.observation.usage_details": JSON.stringify(usage),
+			"langfuse.observation.input": JSON.stringify(input),
+			"langfuse.observation.output": JSON.stringify(output),
+			"langfuse.trace.input": JSON.stringify(input),
+			"langfuse.trace.output": JSON.stringify(output),
+			"langfuse.trace.metadata": '{"tenant_info":{"plan_name":"free"}}',
+			"gen_ai.response.id": "response-1",
+		},
+	});
+	const child = span({
+		traceId: T1,
+		spanId: "1000000000000002",
+		parentSpanId: "1000000000000001",
+		name: "tool",
+		startMs: 100,
+		endMs: 200,
+		attributes: { "langfuse.trace.metadata": '{"second_batch":true}' },
+	});
+
+	const modes = [{ mode: "inline" }, { mode: "buffer" }, { mode: "queue" }];
+	test.each(modes as { mode: "inline" | "buffer" | "queue" }[])(
+		"$mode mode stores and returns the original keys, tokens and cost",
+		async (ingestion) => {
+			const { service, handler, inner } = await createPostgresTestService({
+				ingestion,
+				modelPrices: [
+					{
+						match: "test-model",
+						prices: {
+							input: 0.000003,
+							output: 0.000015,
+							input_cache_read: 0.0000003,
+							input_cache_creation: 0.00000375,
+						},
+					},
+				],
+			});
+			// The second batch merges into the stored trace row.
+			for (const batch of [generation, child]) {
+				expect((await ingest(handler, exportRequest([batch]))).status).toBe(
+					200,
+				);
+				await service.ingestion.drain();
+			}
+
+			const observations = await inner.query(
+				"select * from barnacle_observations where name = 'llm'",
+			);
+			expect(observations.rows[0]).toMatchObject({
+				usage_details: usage,
+				cost_details: cost,
+				input_tokens: 40_402,
+				output_tokens: 170,
+				total_tokens: 40_572,
+				total_cost: cost.total,
+				model_parameters: { max_tokens: 500 },
+				input,
+				output,
+				metadata: { attributes: { "gen_ai.response.id": "response-1" } },
+			});
+			const metadata = {
+				tenant_info: { plan_name: "free" },
+				second_batch: true,
+			};
+			const traces = await inner.query("select * from barnacle_traces");
+			expect(traces.rows).toHaveLength(1);
+			expect(traces.rows[0]).toMatchObject({
+				metadata,
+				input,
+				output,
+				total_tokens: 40_572,
+				total_cost: cost.total,
+			});
+
+			const detail = await read(handler, `/api/public/v2/traces/${T1}`);
+			expect(detail.body).toMatchObject({ metadata, input, output });
+			const llm = detail.body.observations.find((o: any) => o.name === "llm");
+			expect(llm).toMatchObject({
+				usageDetails: usage,
+				costDetails: cost,
+				modelParameters: { max_tokens: 500 },
+				input,
+				output,
+				metadata: { attributes: { "gen_ai.response.id": "response-1" } },
+			});
+
+			const v2 = await read(
+				handler,
+				"/api/public/v2/observations?type=GENERATION&fields=usage,metadata,io,model",
+				"key",
+			);
+			expect(v2.body.data).toHaveLength(1);
+			expect(v2.body.data[0]).toMatchObject({
+				usageDetails: usage,
+				costDetails: cost,
+				modelParameters: { max_tokens: 500 },
+				metadata: { attributes: { "gen_ai.response.id": "response-1" } },
+			});
+			expect(JSON.parse(v2.body.data[0].input)).toEqual(input);
+			await inner.close();
+		},
+	);
+
+	test("score metadata keeps its keys", async () => {
+		const { handler, inner } = await createPostgresTestService();
+		const metadata = { review_info: { reviewer_id: "r1" } };
+		await handler.handle(
+			new Request(`${BASE_URL}/api/public/scores`, {
+				method: "POST",
+				body: JSON.stringify({ traceId: T1, name: "ok", value: 1, metadata }),
+				headers: { authorization: basicAuth() },
+			}),
+		);
+		const { body } = await read(
+			handler,
+			"/api/public/v3/scores?fields=details",
+			"key",
+		);
+		expect(body.data[0].metadata).toEqual(metadata);
+		await inner.close();
 	});
 });
 
