@@ -1,6 +1,5 @@
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
 import type { Identity } from "futonic";
 import { session } from "futonic/identity";
 import { type BarnacleArgs, createBarnacle } from "./index.js";
@@ -38,11 +37,10 @@ export function wrapBunSqlite(inner: Database): Database {
 	}) as Database;
 }
 
-const migration = (name: string) =>
-	readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8");
-
-export const SQLITE_DDL = migration("sqlite");
-const POSTGRES_DDL = migration("postgres");
+export const SQLITE_DDL = readFileSync(
+	new URL("../migrations/sqlite.sql", import.meta.url),
+	"utf8",
+);
 
 export const KEYS = { publicKey: "pk-lf-test", secretKey: "sk-lf-test" };
 export const MOUNT = "/api/observability";
@@ -79,61 +77,24 @@ export function fakeIdentity(removed = new Set<string>()) {
 	});
 }
 
-function serviceOn(
-	database: BarnacleArgs["database"],
-	config: Partial<BarnacleConfig>,
-) {
+export function createTestService(config: Partial<BarnacleConfig> = {}) {
+	const inner = new Database(":memory:");
+	inner.exec(SQLITE_DDL);
 	const removedUsers = new Set<string>();
 	const service = createBarnacle({
-		database,
+		database: {
+			connection: wrapBunSqlite(
+				inner,
+			) as unknown as BarnacleArgs["database"]["connection"],
+			provider: "sqlite",
+		},
 		baseUrl: BASE_URL,
 		identity: fakeIdentity(removedUsers),
 		config: { apiKey: KEYS, ...config },
 		logger: { info() {}, warn() {}, error() {}, debug() {} },
 	});
-	return { service, handler: service.createHandler(), removedUsers };
-}
-
-export function createTestService(config: Partial<BarnacleConfig> = {}) {
-	const inner = new Database(":memory:");
-	inner.exec(SQLITE_DDL);
-	const connection = wrapBunSqlite(
-		inner,
-	) as unknown as BarnacleArgs["database"]["connection"];
-	return { inner, ...serviceOn({ connection, provider: "sqlite" }, config) };
-}
-
-/** A pool of one connection, because PGlite has only one session. */
-function pglitePool(inner: PGlite) {
-	let free = Promise.resolve();
-	return {
-		async connect() {
-			const previous = free;
-			let release = () => {};
-			free = new Promise((resolve) => {
-				release = resolve;
-			});
-			await previous;
-			return {
-				query: (text: string, params: readonly unknown[]) =>
-					inner.query(text, [...params]),
-				release,
-			};
-		},
-		end: () => inner.close(),
-	};
-}
-
-/** A test service on an in-process Postgres, which returns JSON columns parsed. */
-export async function createPostgresTestService(
-	config: Partial<BarnacleConfig> = {},
-) {
-	const inner = await PGlite.create();
-	await inner.exec(POSTGRES_DDL);
-	const connection = pglitePool(
-		inner,
-	) as unknown as BarnacleArgs["database"]["connection"];
-	return { inner, ...serviceOn({ connection, provider: "pg" }, config) };
+	const handler = service.createHandler();
+	return { service, handler, inner, removedUsers };
 }
 
 export function basicAuth(keys = KEYS): string {
